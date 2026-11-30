@@ -437,10 +437,10 @@ func (c *VolumeResetCmd) Run() error {
 		if !ok {
 			return fmt.Errorf("cannot verify sibling deployments for %s — refusing a shared-volume reset", boxName)
 		}
-		if len(siblings) > 0 {
-			return fmt.Errorf("shared volume %s is used by other deployments of %s (%s); remove them first", c.Name, boxName, strings.Join(siblings, ", "))
+		full, err = sharedResetTarget(imageBox, c.Name, siblings)
+		if err != nil {
+			return err
 		}
-		full = deploykit.SharedVolumeName(imageBox, c.Name)
 	} else if !strings.HasPrefix(full, "charly-") {
 		full = kit.ContainerNameInstance(boxName, c.Instance) + "-" + c.Name
 	}

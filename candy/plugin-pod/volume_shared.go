@@ -9,24 +9,51 @@ import (
 	"github.com/opencharly/spec/spec"
 )
 
-// deployImageBox resolves the image box a deployment runs, so shared volumes key off the box
-// (DESIGN D-VOL-3), not the deploy name. Fail closed: an unresolvable image blocks a shared
-// list or reset.
-func deployImageBox(boxName, instance string, engine spec.EngineName) (string, error) {
-	dc, err := loadPodDeployConfig()
-	if err != nil || dc == nil {
-		return "", fmt.Errorf("reading the deploy config: %w", err)
+// volumeLS lists engine volume names matching a name filter. A package var so tests can fake
+// the engine.
+var volumeLS = func(bin, filter string) ([]string, error) {
+	out, err := exec.Command(bin, "volume", "ls", "--format", "{{.Name}}", "--filter", "name="+filter).Output()
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, n := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if n != "" {
+			names = append(names, n)
+		}
+	}
+	return names, nil
+}
+
+// deployImageRef picks the image ref a deployment runs: the resolved (overlay) image when the
+// deploy wrote one, else the authored image.
+func deployImageRef(dc *deploykit.DeployConfig, boxName, instance string) (string, error) {
+	if dc == nil {
+		return "", fmt.Errorf("no deploy config is available")
 	}
 	entry, ok := dc.Lookup(boxName, instance)
 	if !ok {
 		return "", fmt.Errorf("deploy %s not found in the deploy config", spec.DeployKey(boxName, instance))
 	}
-	ref := entry.ResolvedImage
-	if ref == "" {
-		ref = entry.Image
+	if entry.ResolvedImage != "" {
+		return entry.ResolvedImage, nil
 	}
-	if ref == "" {
-		return "", fmt.Errorf("deploy %s has no image", spec.DeployKey(boxName, instance))
+	if entry.Image != "" {
+		return entry.Image, nil
+	}
+	return "", fmt.Errorf("deploy %s has no image", spec.DeployKey(boxName, instance))
+}
+
+// deployImageBox resolves the image box a deployment runs, so shared volumes key off the box
+// (DESIGN D-VOL-3), not the deploy name. Fail closed.
+func deployImageBox(boxName, instance string, engine spec.EngineName) (string, error) {
+	dc, err := loadPodDeployConfig()
+	if err != nil {
+		return "", fmt.Errorf("reading the deploy config: %w", err)
+	}
+	ref, err := deployImageRef(dc, boxName, instance)
+	if err != nil {
+		return "", err
 	}
 	meta, err := deploykit.ExtractMetadata(string(engine), ref)
 	if err != nil || meta == nil {
@@ -38,17 +65,22 @@ func deployImageBox(boxName, instance string, engine spec.EngineName) (string, e
 // sharedVolumeNames lists the box's shared volumes (charly-shared-<box>-*).
 func sharedVolumeNames(bin, imageBox string) ([]string, error) {
 	prefix := deploykit.SharedVolumePrefix(imageBox)
-	out, err := exec.Command(bin, "volume", "ls", "--format", "{{.Name}}", "--filter", "name="+prefix).Output()
+	names, err := volumeLS(bin, prefix)
 	if err != nil {
 		return nil, fmt.Errorf("listing shared volumes: %w", err)
 	}
-	var names []string
-	for _, n := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if n != "" && strings.HasPrefix(n, prefix) {
-			names = append(names, n)
+	var out []string
+	for _, n := range names {
+		if strings.HasPrefix(n, prefix) {
+			out = append(out, n)
 		}
 	}
-	return names, nil
+	return out, nil
+}
+
+// formatVolume renders one volume's list line.
+func formatVolume(name, mount, suffix string) string {
+	return name + "\t" + mount + suffix
 }
 
 // printVolume prints a volume's name, mountpoint and optional suffix.
@@ -58,5 +90,14 @@ func printVolume(bin, name, suffix string) {
 	if err != nil {
 		mount = "(mountpoint unavailable)"
 	}
-	fmt.Printf("%s\t%s%s\n", name, mount, suffix)
+	fmt.Println(formatVolume(name, mount, suffix))
+}
+
+// sharedResetTarget is the shared volume a reset names, refusing while another deployment of
+// the box is configured.
+func sharedResetTarget(imageBox, name string, siblings []string) (string, error) {
+	if len(siblings) > 0 {
+		return "", fmt.Errorf("shared volume %s is used by other deployments of the box (%s); remove them first", name, strings.Join(siblings, ", "))
+	}
+	return deploykit.SharedVolumeName(imageBox, name), nil
 }
