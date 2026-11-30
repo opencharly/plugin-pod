@@ -56,8 +56,18 @@ func deployImageBox(boxName, instance string, engine spec.EngineName) (string, e
 		return "", err
 	}
 	meta, err := deploykit.ExtractMetadata(string(engine), ref)
-	if err != nil || meta == nil {
+	return imageBoxFromMetadata(ref, meta, err)
+}
+
+// imageBoxFromMetadata turns an image inspect into the box name, keeping each failure arm its
+// own message: an inspect error wraps the cause, and an empty inspect (nil, nil) names the
+// missing metadata instead of rendering `%!w(<nil>)`.
+func imageBoxFromMetadata(ref string, meta *spec.BoxMetadata, err error) (string, error) {
+	if err != nil {
 		return "", fmt.Errorf("reading the image metadata for %s: %w", ref, err)
+	}
+	if meta == nil {
+		return "", fmt.Errorf("reading the image metadata for %s: the inspect returned no metadata", ref)
 	}
 	return meta.Box, nil
 }

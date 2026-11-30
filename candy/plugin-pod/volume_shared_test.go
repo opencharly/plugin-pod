@@ -1,10 +1,12 @@
 package pod
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/opencharly/sdk/deploykit"
+	"github.com/opencharly/spec/spec"
 )
 
 func TestDeployImageRef(t *testing.T) {
@@ -62,5 +64,20 @@ func TestSharedResetTarget(t *testing.T) {
 	}
 	if _, err := sharedResetTarget("app", "models", []string{"app/one"}); err == nil || !strings.Contains(err.Error(), "app/one") {
 		t.Errorf("sibling reset error = %v, want it to name the sibling", err)
+	}
+}
+
+// TestImageBoxFromMetadata proves each failure arm keeps its own message: an inspect error wraps
+// its cause, and an empty inspect (nil, nil) names the missing metadata instead of rendering
+// `%!w(<nil>)`.
+func TestImageBoxFromMetadata(t *testing.T) {
+	if _, err := imageBoxFromMetadata("img:1", nil, nil); err == nil || strings.Contains(err.Error(), "%!w") || !strings.Contains(err.Error(), "no metadata") {
+		t.Errorf("nil metadata = %v, want its own message", err)
+	}
+	if _, err := imageBoxFromMetadata("img:1", nil, context.DeadlineExceeded); err == nil || !strings.Contains(err.Error(), "deadline exceeded") {
+		t.Errorf("inspect error = %v, want the wrapped cause", err)
+	}
+	if got, err := imageBoxFromMetadata("img:1", &spec.BoxMetadata{Box: "app"}, nil); err != nil || got != "app" {
+		t.Errorf("ok arm = %q, %v", got, err)
 	}
 }
