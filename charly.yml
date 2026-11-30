@@ -101,14 +101,14 @@ check-pod:
               command:
                 command: ${CHARLY_BIN} volume list check-pod
                 in_container: false
-            - check: "`charly volume reset --shared` resolves the box-wide volume (not an exclusive one) — the running deployment holds it, so the engine refuses the removal and the error names the shared volume, proving the --shared branch without destroying data"
+            - check: "`charly volume reset --shared` resolves the SHARED name for a volume that does not exist (exit 1, the error names charly-shared-check-pod-no-such-cache) — proves the --shared branch deterministically, touching no data and independent of whether the running deployment holds it"
               id: volume-reset-shared-resolves
               exit_status: 1
               stderr:
-                - contains: charly-shared-check-pod-shared-cache
+                - contains: charly-shared-check-pod-no-such-cache
               context:
                 - runtime
               command:
-                command: ${CHARLY_BIN} volume reset check-pod shared-cache --shared
+                command: ${CHARLY_BIN} volume reset check-pod no-such-cache --shared
                 in_container: false
 
