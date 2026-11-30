@@ -19,6 +19,9 @@ func TestDeployImageRef(t *testing.T) {
 	if got, err := deployImageRef(dc, "app", ""); err != nil || got != "app:base" {
 		t.Errorf("base image = %q, %v; want the authored ref", got, err)
 	}
+	if _, err := deployImageRef(nil, "app", ""); err == nil || !strings.Contains(err.Error(), "no deploy config is available") {
+		t.Errorf("nil deploy config = %v, want its own message (no %%!w(nil))", err)
+	}
 	if _, err := deployImageRef(dc, "nope", ""); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("missing deploy = %v, want 'not found'", err)
 	}
