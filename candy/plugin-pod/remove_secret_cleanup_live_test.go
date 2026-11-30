@@ -72,4 +72,3 @@ func TestLiveRemoveProvisionedSecrets(t *testing.T) {
 	}
 	t.Logf("removed %d provisioned secret(s) and the engine lists none of them any more", len(before))
 }
-

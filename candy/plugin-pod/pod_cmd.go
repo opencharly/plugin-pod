@@ -381,18 +381,25 @@ func (c *VolumeListCmd) Run() error {
 	// A base deploy's prefix is a prefix of its sibling instances' volume names,
 	// so the shared ownedDeployVolumes filter excludes any live sibling's volumes.
 	names := ownedDeployVolumes(strings.Split(strings.TrimSpace(string(out)), "\n"), boxName, c.Instance)
-	if len(names) == 0 {
+	imageBox, err := deployImageBox(boxName, c.Instance, sel.Engine())
+	if err != nil {
+		return err
+	}
+	shared, err := sharedVolumeNames(bin, imageBox)
+	if err != nil {
+		return err
+	}
+	if len(names) == 0 && len(shared) == 0 {
 		fmt.Printf("No named volumes for %s (prefix %s)\n", boxName, prefix)
 		return nil
 	}
 	sort.Strings(names)
+	sort.Strings(shared)
 	for _, n := range names {
-		mp, mpErr := exec.Command(bin, "volume", "inspect", "--format", "{{.Mountpoint}}", n).Output()
-		mount := strings.TrimSpace(string(mp))
-		if mpErr != nil {
-			mount = "(mountpoint unavailable)"
-		}
-		fmt.Printf("%s\t%s\n", n, mount)
+		printVolume(bin, n, "")
+	}
+	for _, n := range shared {
+		printVolume(bin, n, "\t(shared)")
 	}
 	return nil
 }
@@ -406,6 +413,7 @@ type VolumeResetCmd struct {
 	Box      string `arg:"" help:"Box / deploy name"`
 	Name     string `arg:"" help:"Volume name — bare (e.g. tailscale-state) or the full charly-<box>-<name> form"`
 	Instance string `short:"i" name:"instance" help:"Instance name"`
+	Shared   bool   `name:"shared" help:"Reset the box's shared volume (one store for every deployment of the box)"`
 }
 
 func (c *VolumeResetCmd) Run() error {
@@ -420,7 +428,20 @@ func (c *VolumeResetCmd) Run() error {
 	}
 	bin := sel.binary()
 	full := c.Name
-	if !strings.HasPrefix(full, "charly-") {
+	if c.Shared {
+		imageBox, err := deployImageBox(boxName, c.Instance, sel.Engine())
+		if err != nil {
+			return err
+		}
+		siblings, ok := siblingDeployments(boxName, c.Instance)
+		if !ok {
+			return fmt.Errorf("cannot verify sibling deployments for %s — refusing a shared-volume reset", boxName)
+		}
+		full, err = sharedResetTarget(imageBox, c.Name, siblings)
+		if err != nil {
+			return err
+		}
+	} else if !strings.HasPrefix(full, "charly-") {
 		full = kit.ContainerNameInstance(boxName, c.Instance) + "-" + c.Name
 	}
 	if out, err := exec.Command(bin, "volume", "rm", full).CombinedOutput(); err != nil {
