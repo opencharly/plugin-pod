@@ -17,7 +17,7 @@ check-pod:
             # in charly.yml compiled_plugins, so registerCompiledPlugin registered it
             # in-process and the loader's coexist switch skips the out-of-process host
             # build). The SAME candy serves out-of-process when NOT compiled in.
-            - '@github.com/opencharly/plugin-example-external/candy/plugin-example-external:v2026.272.0057'
+            - '@github.com/opencharly/plugin-example-external/candy/plugin-example-external:v2026.334.0727'
             # BUILD-TIME plugin execution (operator-authorized). plugin-example-step
             # provides verb:examplestep; examplestep-consumer's BUILD-context
             # `plugin: examplestep` run-step drives the build-path plugin-connect +
@@ -33,8 +33,12 @@ check-pod:
             # examplebuilder` drives emitExternalBuilderStages, so at image build the
             # builder's OpResolve emits a FROM…AS stage that COPYs /opt/examplebuilder-artifact
             # into the image. The examplebuilder-build-baked check below proves it executed.
-            - '@github.com/opencharly/plugin-example-builder/candy/plugin-example-builder:v2026.272.0107'
+            - '@github.com/opencharly/plugin-example-builder/candy/plugin-example-builder:v2026.334.1027'
             - '@github.com/opencharly/layer-examplebuilder-consumer:v2026.272.0058'
+            # Declares the fixture's one BOX-WIDE volume (D-VOL-1): one named volume per image
+            # box, mounted by every deployment of that box. A layer declares it because an image
+            # (#Box) has no volume: of its own — the volume rides the candy chain.
+            - check-shared-volume
         plan:
             - check: the examplebuilder external builder plugin EXECUTED at image build — its OpResolve emitted a multi-stage builder that COPYd /opt/examplebuilder-artifact into the check-pod image (proves the build-time external-BUILDER seam emitExternalBuilderStages + Invoke(OpResolve))
               id: examplebuilder-build-baked

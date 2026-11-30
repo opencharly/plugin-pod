@@ -50,6 +50,30 @@ check-service-status:
               command:
                 command: ${CHARLY_BIN} service status check-service-status
                 in_container: false
+check-shared-volume:
+    candy:
+        description: |-
+            Test fixture layer for the check-pod bed: declares ONE box-wide volume
+            (`sharing: shared`, D-VOL-1) so `charly volume list` and `volume reset --shared`
+            are exercised LIVE — the volume is realized once per image box and mounted by
+            every deployment of it. Composes layer-supervisord (already in the fixture's
+            chain, deduped) so the layer has a real installation to perform.
+        candy:
+            - '@github.com/opencharly/layer-supervisord:v2026.271.1817'
+        volume:
+            - name: shared-cache
+              path: /var/cache/check-shared
+              sharing: shared
+        plan:
+            - check: the box-wide volume is mounted at its declared container path — the deploy realized it as a named volume, so the directory exists at runtime
+              id: shared-volume-mounted
+              exit_status: 0
+              command:
+                command: "test -d /var/cache/check-shared"
+                in_container: true
+              context:
+                - runtime
+
 check-pod:
     pod:
         image: check-pod
@@ -66,5 +90,25 @@ check-pod:
                 - runtime
               command:
                 command: ${CHARLY_BIN} status --json
+                in_container: false
+            - check: "`charly volume list` names the image box's shared volume and marks it (shared) — the live shared-scope listing path (deployImageBox + sharedVolumeNames + the (shared) suffix)"
+              id: volume-list-shows-shared
+              stdout:
+                - contains: charly-shared-check-pod-shared-cache
+                - contains: (shared)
+              context:
+                - runtime
+              command:
+                command: ${CHARLY_BIN} volume list check-pod
+                in_container: false
+            - check: "`charly volume reset --shared` resolves the box-wide volume (not an exclusive one) — the running deployment holds it, so the engine refuses the removal and the error names the shared volume, proving the --shared branch without destroying data"
+              id: volume-reset-shared-resolves
+              exit_status: 1
+              stderr:
+                - contains: charly-shared-check-pod-shared-cache
+              context:
+                - runtime
+              command:
+                command: ${CHARLY_BIN} volume reset check-pod shared-cache --shared
                 in_container: false
 
