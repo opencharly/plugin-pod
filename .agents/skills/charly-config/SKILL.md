@@ -47,6 +47,27 @@ This is the **single entry point** for **container** deployment setup. `charly s
 | `passwd` | Change gocryptfs password |
 | `remove` | Disable quadlet service (quadlet file remains) |
 
+## Volume scope and backing
+
+A volume's container `path` and its `sharing` are declared by the IMAGE's layer (the candy
+`volume: {path, sharing}`) and read back from the image label. `charly config` only chooses the
+local BACKING and, for a bind, where it lives on this machine:
+
+- `--bind name[=host]` — a host bind mount at `host` (required for `bind`).
+- `--encrypt name[=host]` — an encrypted (gocryptfs) store; `host` optional.
+- `-v name:bind:HOST`, `-v name:encrypted[:HOST]`, `-v name:volume` — the same as one flag.
+
+The entry never restates the container path or the sharing, and a name the image does not declare
+is rejected (`volume "x" is not declared by box <image>`).
+
+Sharing is orthogonal to the backing: `exclusive` (the default) is one stored directory per
+deployment, keyed by the deploy key; `shared` is ONE store per image box
+(`charly-shared-<image-box>-<name>`) mounted by every deployment of that box — a named volume, a
+bind or an encrypted store alike. A database data directory is always exclusive; a cache or model
+store is what shared is for. Seeding a shared volume is merge-only and serialized by a file lock,
+so concurrent instance configs cannot clobber it. `charly volume list` marks shared rows
+`(shared)`; `volume reset --shared` refuses while a sibling deployment of the box is configured.
+
 ## Setup Flags
 
 | Flag | Short | Default | Description |
