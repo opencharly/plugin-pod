@@ -430,17 +430,17 @@ The hermes layer uses `-e` env vars to auto-configure its LLM provider on first 
 
 ```bash
 # Ollama Cloud
-charly config hermes -e OLLAMA_API_KEY=your-key
+charly config hermes-playwright -e OLLAMA_API_KEY=your-key
 
 # OpenRouter
-charly config hermes -e OPENROUTER_API_KEY=sk-or-xxx
+charly config hermes-playwright -e OPENROUTER_API_KEY=sk-or-xxx
 
 # Local Ollama (OLLAMA_HOST auto-injected by charly config ollama --update-all)
 charly config ollama --update-all
-charly config hermes
+charly config hermes-playwright
 ```
 
-All providers whose keys are present get registered simultaneously. Priority (`OLLAMA_HOST` > `OLLAMA_API_KEY` > `OPENROUTER_API_KEY`) only determines the default. Override model with `-e HERMES_MODEL=...`. See `/charly-hermes:hermes` for auto-provider-config details.
+All providers whose keys are present get registered simultaneously. Priority (`OLLAMA_HOST` > `OLLAMA_API_KEY` > `OPENROUTER_API_KEY`) only determines the default. Override model with `-e HERMES_MODEL=...`. See `/charly-hermes:hermes-layer` for auto-provider-config details.
 
 ## Open WebUI Auto-Configuration Example
 
