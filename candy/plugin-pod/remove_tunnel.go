@@ -45,7 +45,10 @@ func resolveContainerTunnel(box, instance string, sel podSelection) *spec.Tunnel
 	if meta.Tunnel == nil {
 		return nil
 	}
-	return deploykit.TunnelConfigFromMetadata(meta)
+	// The tunnel's backends are the deployment's realized publications (D-PUB-1): each scope port
+	// names a guest endpoint port, served on that endpoint's published host port.
+	entry, _ := dc.Lookup(box, instance)
+	return deploykit.TunnelConfigFromMetadata(meta, entry.Publication)
 }
 
 // podTunnelStop composes verb:tunnel over InvokeProvider — byte-identical in shape to

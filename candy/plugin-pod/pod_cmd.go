@@ -55,7 +55,7 @@ type StartCmd struct {
 	Env          []string `short:"e" name:"env" sep:"none" help:"Set container env var (direct mode only)"`
 	EnvFile      string   `name:"env-file" help:"Load env vars from file (direct mode only)"`
 	Instance     string   `short:"i" name:"instance" help:"Instance name for running multiple containers of the same box"`
-	Port         []string `short:"p" help:"Remap host port (direct mode only)"`
+	Publish      []string `name:"publish" help:"Publish an endpoint: <endpoint>=<port|auto>[@<address>]; <endpoint>= derives a port (D-PUB-1; direct mode only)"`
 	VolumeFlag   []string `name:"volume" short:"v" help:"Configure volume backing (name:type[:path])"`
 	Bind         []string `name:"bind" help:"Bind volume to host path (name or name=path)"`
 	NoAutoDetect bool     `name:"no-auto-detect" help:"Disable automatic device detection"`
@@ -74,12 +74,16 @@ func (c *StartCmd) Run() error {
 	if err := deploykit.RejectImageRefAsDeployName(c.Box); err != nil {
 		return err
 	}
+	publish, err := kit.ParsePublishFlags(c.Publish)
+	if err != nil {
+		return err
+	}
 	return hostPodLifecycle("start", c.Box, c.Instance, lifecycleNode(c.Box, c.Instance), spec.PodStartPayload{
 		Tag:          c.Tag,
 		Build:        c.Build,
 		Env:          c.Env,
 		EnvFile:      c.EnvFile,
-		Port:         c.Port,
+		Publish:      publish,
 		VolumeFlag:   c.VolumeFlag,
 		Bind:         c.Bind,
 		NoAutoDetect: c.NoAutoDetect,
@@ -493,7 +497,7 @@ type ConfigSetupCmd struct {
 	Clean         bool     `short:"c" name:"clean" help:"Replace all env vars instead of merging (clean slate)"`
 	EnvFile       string   `name:"env-file" help:"Load env vars from file"`
 	Instance      string   `short:"i" name:"instance" help:"Instance name for running multiple containers of the same box"`
-	Port          []string `short:"p" help:"Remap host port (newHost:containerPort, e.g., 5901:5900)"`
+	Publish       []string `name:"publish" help:"Publish an endpoint: <endpoint>=<port|auto>[@<address>]; <endpoint>= derives a port (D-PUB-1)"`
 	KeepMounted   bool     `name:"keep-mounted" help:"Keep encrypted volumes mounted after setup"`
 	Password      string   `name:"password" default:"auto" enum:"auto,manual" help:"auto: generate secrets (default), manual: prompt for each"`
 	RefreshSecret []string `name:"refresh-secret" help:"Force re-provisioning of the named podman secret(s) from their source on this run ('all' = every secret of this image, sidecars included): the charly-<image>-<name> secret is removed and recreated. A candy-owned auto-generated secret gets a NEW value — re-initialize services that stored the old one"`
@@ -515,6 +519,10 @@ type ConfigSetupCmd struct {
 }
 
 func (c *ConfigSetupCmd) Run() error {
+	publish, perr := kit.ParsePublishFlags(c.Publish)
+	if perr != nil {
+		return perr
+	}
 	reqJSON, err := json.Marshal(spec.PodConfigSetupRequest{
 		Box:           c.Box,
 		Tag:           c.Tag,
@@ -523,7 +531,7 @@ func (c *ConfigSetupCmd) Run() error {
 		Clean:         c.Clean,
 		EnvFile:       c.EnvFile,
 		Instance:      c.Instance,
-		Port:          c.Port,
+		Publish:       publish,
 		KeepMounted:   c.KeepMounted,
 		Password:      c.Password,
 		RefreshSecret: c.RefreshSecret,

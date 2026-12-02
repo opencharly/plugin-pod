@@ -84,8 +84,8 @@ Encrypted volumes declared in the image are auto-mounted at start time. In quadl
 # Start with workspace and env vars
 charly start jupyter -e JUPYTER_TOKEN=mytoken
 
-# Start with port mapping
-charly start jupyter -p 8888:8888
+# Publish an endpoint on a pinned host port (the names: charly box inspect jupyter --format endpoints)
+charly start jupyter --publish <endpoint>=8888
 ```
 
 ### Build and Start
