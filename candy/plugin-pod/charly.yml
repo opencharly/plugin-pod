@@ -82,6 +82,8 @@ charly-config-skill:
         name: charly-config
         family: core
         owner: plugin-pod
+        triggers:
+            - "`charly config` / set up an image deployment / quadlet generation / secrets provisioning / encrypted volumes / data seeding / volume backing"
 charly-update-skill:
     skill:
         name: charly-update
