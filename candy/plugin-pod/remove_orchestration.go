@@ -383,8 +383,8 @@ func cleanDeployEntryAndReport(ctx context.Context, boxName, instance string,
 
 // deployEntryDiscardNote is the message printed when `remove` deletes the deploy entry. Without this
 // line the removal is silent, and that entry is where the deployment's CONFIGURATION lives — the image
-// tag, the published host port (resolved_port), the device set and the env. Losing the port that way is
-// what made a remove+re-add come back on a random port (charly#989), so the operator is told what goes
+// tag, the publish overrides, the device set and the env. Losing them that way is what made a
+// remove+re-add come back on a random port (charly#989; a derived port now comes back stable, D-PUB-3), so the operator is told what goes
 // and how to keep it.
 func deployEntryDiscardNote(boxName, instance string) string {
 	label := boxName

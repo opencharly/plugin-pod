@@ -78,7 +78,7 @@ so concurrent instance configs cannot clobber it. `charly volume list` marks sha
 | `--clean` | `-c` | | Replace all env vars instead of merging (clean slate) |
 | `--env-file` | | | Load env vars from file |
 | `--instance` | `-i` | | Instance name (multiple containers of same image) |
-| `--port` | `-p` | | Remap host port (newHost:containerPort) |
+| `--publish` | | | Publish an endpoint by name: `<endpoint>=<port\|auto>[@<address>]`; `<endpoint>=` derives a port (D-PUB-1). The names are `charly box inspect <box> --format endpoints` |
 | `--keep-mounted` | | | Keep encrypted volumes mounted after setup |
 | `--password` | | `auto` | `auto`: generate secrets, `manual`: prompt for each |
 | `--volume` | `-v` | | Configure volume backing (`name:type[:path]`). Type: volume\|bind\|encrypted |
@@ -272,17 +272,17 @@ guaranteed to work on every systemd version charly targets. For the runtime
 
 ## Port-conflict detection
 
-When a `-p HOST:CONTAINER` flag publishes onto a host port that another listener already holds, `charly config` emits a **soft warning** (does not abort) and suggests a remap:
+When a pinned publication (`--publish <endpoint>=<port>`, or a `publish:` pin) names a host port that another listener already holds, `charly config` emits a **soft warning** (does not abort) and suggests another one:
 
 ```
 Warning: port conflicts detected:
   Port 13000 is in use
     Fix: find and stop the process using port 13000
-    Or remap: charly start openclaw-desktop --port 13001:3000
+    Or publish guest port 3000 elsewhere: --publish <endpoint>=<port>, or omit the port to derive a free one (D-PUB-3)
 Wrote /home/user/.config/containers/systemd/charly-<image>-<instance>.container
 ```
 
-The quadlet is still written with the conflicting port, so `charly start` will fail at bind time unless you either free the port, re-run `charly config` with a remap, or edit `charly.yml`. Detection uses a local `net.Listen` probe per published port at configure time. Handy for multi-instance deployments alongside a production fleet (e.g., running `/charly-distros:charly-fedora` as a test instance while a production deployment holds the canonical 3000/9222/9224/2222 range).
+The quadlet is still written with the conflicting port, so `charly start` will fail at bind time unless you either free the port, re-run `charly config` with another `--publish`, or drop the pin so a free port is derived. Detection uses a local `net.Listen` probe per published port at configure time. Handy for multi-instance deployments alongside a production fleet (e.g., running `/charly-distros:charly-fedora` as a test instance while a production deployment holds the canonical 3000/9222/9224/2222 range).
 
 ## Deploy State
 
@@ -351,12 +351,11 @@ Deploy multiple browser instances with different HTTP proxies (e.g., for selkies
 charly config selkies-desktop -i 198.145.102.110 \
   -e HTTP_PROXY=http://198.145.102.110:5466 \
   -e HTTPS_PROXY=http://198.145.102.110:5466 \
-  -e "NO_PROXY=localhost,127.0.0.1" \
-  -p 3006:3000 -p 9236:9222
+  -e "NO_PROXY=localhost,127.0.0.1"
 charly start selkies-desktop -i 198.145.102.110
 ```
 
-Each instance gets unique host ports. The Chrome layer's `chrome-wrapper` translates `HTTP_PROXY`/`HTTPS_PROXY` into Chrome's `--proxy-server` flag. Verify with the `cdp:` check verb (served out-of-process by candy/plugin-cdp) — author `cdp: status` / `cdp: open` (`url: https://ip.me`) / `cdp: eval` (`expression: document.querySelector('#ip-lookup').value`) steps and run them against the instance:
+Each instance gets unique host ports without any flag: an unpinned endpoint's port is derived from the deployment's identity within the local document's `port_range` (D-PUB-3), so two instances never collide. `charly status` shows the realized `endpoint → address:port`. The Chrome layer's `chrome-wrapper` translates `HTTP_PROXY`/`HTTPS_PROXY` into Chrome's `--proxy-server` flag. Verify with the `cdp:` check verb (served out-of-process by candy/plugin-cdp) — author `cdp: status` / `cdp: open` (`url: https://ip.me`) / `cdp: eval` (`expression: document.querySelector('#ip-lookup').value`) steps and run them against the instance:
 
 ```bash
 charly check live selkies-desktop -i 198.145.102.110 --filter cdp
@@ -407,7 +406,7 @@ charly config selkies-desktop --update-all
 # Instance deployment — MCP name: "chrome-devtools-31.58.9.4"
 charly config selkies-desktop -i 31.58.9.4 \
   -e HTTP_PROXY=http://31.58.9.4:6077 \
-  -p 3001:3000 --update-all
+  --update-all
 ```
 
 Result in `charly.yml` `provides.mcp`:
