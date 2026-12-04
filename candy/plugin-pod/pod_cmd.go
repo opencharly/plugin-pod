@@ -653,6 +653,9 @@ type UpdateCmd struct {
 	Seed      bool   `name:"seed" default:"true" negatable:"" help:"Sync data from new image into bind-backed volumes (default: true)"`
 	ForceSeed bool   `name:"force-seed" help:"Overwrite existing data in volumes (default: only add new files)"`
 	DataFrom  string `name:"data-from" help:"Sync data from this data image instead"`
+	// DevLocalPkg re-applies the deployment as a disposable check bed's deploy, so the rebuild
+	// installs the build under test again; set by the check-bed runner, never by an operator.
+	DevLocalPkg bool `name:"dev-local-pkg" help:"Treat this as a disposable check-bed update: the re-applied deployment installs the in-development build of a localpkg candy, as the bed's first deploy did. Set by the check-bed runner, never on an operator update."`
 }
 
 func (c *UpdateCmd) Run() error {
@@ -672,13 +675,19 @@ func (c *UpdateCmd) Run() error {
 		return err
 	}
 	noteUpdateDisposability(node, c.Box, c.Instance)
-	return hostPodLifecycle("update", c.Box, c.Instance, node, spec.PodUpdatePayload{
-		Tag:       c.Tag,
-		Build:     c.Build,
-		Seed:      c.Seed,
-		ForceSeed: c.ForceSeed,
-		DataFrom:  c.DataFrom,
-	})
+	return hostPodLifecycle("update", c.Box, c.Instance, node, c.payload())
+}
+
+// payload is the update's request to the host: the image choices, the seed policy and the bed flag.
+func (c *UpdateCmd) payload() spec.PodUpdatePayload {
+	return spec.PodUpdatePayload{
+		Tag:         c.Tag,
+		Build:       c.Build,
+		Seed:        c.Seed,
+		ForceSeed:   c.ForceSeed,
+		DataFrom:    c.DataFrom,
+		DevLocalPkg: c.DevLocalPkg,
+	}
 }
 
 // resolveUpdateDeployNode resolves the deploy entry for an `charly update` invocation by the FULL
