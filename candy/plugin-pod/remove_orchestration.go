@@ -375,10 +375,10 @@ func cleanDeployEntry(ctx context.Context, boxName, instance string) error {
 func cleanDeployEntryAndReport(ctx context.Context, boxName, instance string,
 	clean func(context.Context, string, string) error, w io.Writer) {
 	if err := clean(ctx, boxName, instance); err != nil {
-		fmt.Fprintf(w, "Warning: cleaning deploy entry: %v\n", err)
+		_, _ = fmt.Fprintf(w, "Warning: cleaning deploy entry: %v\n", err)
 		return
 	}
-	fmt.Fprintln(w, deployEntryDiscardNote(boxName, instance))
+	_, _ = fmt.Fprintln(w, deployEntryDiscardNote(boxName, instance))
 }
 
 // deployEntryDiscardNote is the message printed when `remove` deletes the deploy entry. Without this
@@ -437,7 +437,7 @@ func removeSidecarConfigs(keepDeploy bool, scDir, podBase string, sidecarNames [
 				}
 				return fmt.Errorf("removing sidecar config %s: %w", scfPath, err)
 			}
-			fmt.Fprintf(w, "Removed %s\n", scfPath)
+			_, _ = fmt.Fprintf(w, "Removed %s\n", scfPath)
 		}
 	}
 	return nil
@@ -457,7 +457,7 @@ func removeUnitFiles(keepDeploy bool, paths []string, w io.Writer) error {
 			if _, err := os.Stat(p); err != nil {
 				continue
 			}
-			fmt.Fprintf(w, "Kept %s (--keep-deploy)\n", p)
+			_, _ = fmt.Fprintf(w, "Kept %s (--keep-deploy)\n", p)
 		}
 		return nil
 	}
@@ -468,7 +468,7 @@ func removeUnitFiles(keepDeploy bool, paths []string, w io.Writer) error {
 			}
 			return fmt.Errorf("removing %s: %w", p, err)
 		}
-		fmt.Fprintf(w, "Removed %s\n", p)
+		_, _ = fmt.Fprintf(w, "Removed %s\n", p)
 	}
 	return nil
 }

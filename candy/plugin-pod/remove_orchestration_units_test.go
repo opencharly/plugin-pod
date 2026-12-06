@@ -119,7 +119,9 @@ func TestRemoveSidecarConfigs_KeepDeployLeavesThemOnDisk(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	removeSidecarConfigs(true, dir, "charly-strata-sc117", []string{"ts"}, &out)
+	if err := removeSidecarConfigs(true, dir, "charly-strata-sc117", []string{"ts"}, &out); err != nil {
+		t.Fatalf("removeSidecarConfigs: %v", err)
+	}
 
 	if _, err := os.Stat(keep); err != nil {
 		t.Errorf("--keep-deploy must leave %s on disk: %v", filepath.Base(keep), err)
@@ -141,7 +143,9 @@ func TestRemoveSidecarConfigs_DefaultRemovesOnlyThisDeploysFiles(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	removeSidecarConfigs(false, dir, "charly-strata-sc117", []string{"ts"}, &out)
+	if err := removeSidecarConfigs(false, dir, "charly-strata-sc117", []string{"ts"}, &out); err != nil {
+		t.Fatalf("removeSidecarConfigs: %v", err)
+	}
 
 	if _, err := os.Stat(ours); err == nil {
 		t.Errorf("the default path must remove %s", filepath.Base(ours))
