@@ -1,0 +1,4 @@
+# golangci-lint v2 — the standard linter set, so the org's lint gate covers this module.
+version: "2"
+linters:
+  default: standard

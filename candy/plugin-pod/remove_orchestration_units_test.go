@@ -2,6 +2,7 @@ package pod
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,7 +120,9 @@ func TestRemoveSidecarConfigs_KeepDeployLeavesThemOnDisk(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	removeSidecarConfigs(true, dir, "charly-strata-sc117", []string{"ts"}, &out)
+	if err := removeSidecarConfigs(true, dir, "charly-strata-sc117", []string{"ts"}, &out); err != nil {
+		t.Fatalf("removeSidecarConfigs: %v", err)
+	}
 
 	if _, err := os.Stat(keep); err != nil {
 		t.Errorf("--keep-deploy must leave %s on disk: %v", filepath.Base(keep), err)
@@ -141,7 +144,9 @@ func TestRemoveSidecarConfigs_DefaultRemovesOnlyThisDeploysFiles(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	removeSidecarConfigs(false, dir, "charly-strata-sc117", []string{"ts"}, &out)
+	if err := removeSidecarConfigs(false, dir, "charly-strata-sc117", []string{"ts"}, &out); err != nil {
+		t.Fatalf("removeSidecarConfigs: %v", err)
+	}
 
 	if _, err := os.Stat(ours); err == nil {
 		t.Errorf("the default path must remove %s", filepath.Base(ours))
@@ -216,5 +221,27 @@ func TestRemoveUnitFiles_KeepReportsOnlyExistingUnits(t *testing.T) {
 	}
 	if strings.Contains(got, "charly-strata-sc117.pod") {
 		t.Errorf("a unit that does not exist must NOT be reported as kept; got: %q", got)
+	}
+}
+
+// failWriter fails every Write, standing in for a closed operator stream.
+type failWriter struct{ err error }
+
+func (f failWriter) Write([]byte) (int, error) { return 0, f.err }
+
+// TestRemoveSidecarConfigsSurvivesAReportWriteFailure pins the report semantics: a failed write to
+// the operator stream must not abort a removal that already happened. It fails under the
+// "propagate the write error" candidate, which is why the sites discard it explicitly.
+func TestRemoveSidecarConfigsSurvivesAReportWriteFailure(t *testing.T) {
+	dir := t.TempDir()
+	ours := filepath.Join(dir, "charly-strata-sc117-ts-serve.json")
+	if err := os.WriteFile(ours, []byte("{}"), 0o644); err != nil {
+		t.Fatalf("fixture: %v", err)
+	}
+	if err := removeSidecarConfigs(false, dir, "charly-strata-sc117", []string{"ts"}, failWriter{err: errors.New("stderr closed")}); err != nil {
+		t.Fatalf("a failed report write must not fail the removal: %v", err)
+	}
+	if _, err := os.Stat(ours); err == nil {
+		t.Fatalf("the sidecar file must still be removed")
 	}
 }
