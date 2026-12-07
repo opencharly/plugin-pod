@@ -9,6 +9,7 @@ check-service-status:
         distro:
             - fedora:43
             - fedora
+        build: [rpm]
         candy:
             - '@github.com/opencharly/layer-supervisord:v2026.271.1817'
             # The PROVEN pair the check-pod bed already runs: the base marker layer and the stack
