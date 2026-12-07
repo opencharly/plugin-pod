@@ -34,7 +34,6 @@ import (
 var schemaFS embed.FS
 
 // calver is the candy's identity CalVer (advertised over Describe).
-const calver = "2026.201.0000"
 
 // podCommandWords is the set of independent top-level command words this plugin serves. Grows
 // as each command's port lands (config/shell/service/logs/remove/cp/volume still pending) — a
@@ -58,7 +57,7 @@ func NewMeta() pb.PluginMetaServer {
 	for _, w := range podCommandWords {
 		caps = append(caps, sdk.ProvidedCapability{Class: "command", Word: w})
 	}
-	return sdk.NewMeta(calver, caps, schemaFS)
+	return sdk.NewMeta(caps, schemaFS)
 }
 
 // CliMain is the OUT-OF-PROCESS command entry — unreachable in the canonical compiled-in placement.
