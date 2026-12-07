@@ -8,6 +8,7 @@ check-pod:
         distro:
             - fedora:43
             - fedora
+        build: [rpm]
         candy:
             - '@github.com/opencharly/layer-supervisord:v2026.271.1817'
             - '@github.com/opencharly/layer-check-base-layer:v2026.271.2234'
@@ -35,9 +36,9 @@ check-pod:
             # into the image. The examplebuilder-build-baked check below proves it executed.
             - '@github.com/opencharly/plugin-example-builder/candy/plugin-example-builder:v2026.334.1027'
             - '@github.com/opencharly/layer-examplebuilder-consumer:v2026.272.0058'
-            # Declares the fixture's one BOX-WIDE volume (D-VOL-1): one named volume per image
-            # box, mounted by every deployment of that box. A layer declares it because an image
-            # (#Box) has no volume: of its own — the volume rides the candy chain.
+            # Declares the fixture's one box-wide mount point (D-VOL-1): one named volume per
+            # image box, mounted by every deployment of that box. A layer declares the mount
+            # point because an image (#Box) has none of its own — it rides the candy chain.
             - check-shared-volume
         plan:
             - check: the examplebuilder external builder plugin EXECUTED at image build — its OpResolve emitted a multi-stage builder that COPYd /opt/examplebuilder-artifact into the check-pod image (proves the build-time external-BUILDER seam emitExternalBuilderStages + Invoke(OpResolve))
