@@ -33,8 +33,6 @@ import (
 //go:embed schema/*.cue
 var schemaFS embed.FS
 
-// calver is the candy's identity CalVer (advertised over Describe).
-
 // podCommandWords is the set of independent top-level command words this plugin serves. Grows
 // as each command's port lands (config/shell/service/logs/remove/cp/volume still pending) — a
 // word is added here ONLY in the same change that deletes its old plugin_command_*.go shim
