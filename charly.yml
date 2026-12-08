@@ -69,7 +69,7 @@ check-pod:
         image: check-pod
         disposable: true
         lifecycle: dev
-        description: Sole combined fast (~275s) mechanism bed proving four pipeline paths at once — kind:box build, kind:candy composition order, kind:pod runtime, and deploy-target rendering — the canonical fast R10 gate for box/candy/pod/deploy-target code changes. Builds a two-layer fedora-minimal:43 image (check-base-layer + check-stack-layer asserting the base marker survived), deploys it, and runs file marker checks, the :18794 port/ss listener check, the check-sleep supervisord service check, plus a host-side charly status --json (status-shows-pod).
+        description: Sole combined fast (~275s) mechanism bed proving five pipeline paths at once — kind:box build, kind:candy composition order, kind:pod runtime, deploy-target rendering, and the `charly remove` orchestration — the canonical fast R10 gate for box/candy/pod/deploy-target/remove-side code changes. Builds a two-layer fedora-minimal:43 image (check-base-layer + check-stack-layer asserting the base marker survived), deploys it, and runs file marker checks, the :18794 port/ss listener check, the check-sleep supervisord service check, a host-side charly status --json (status-shows-pod), and the remove leg (a throwaway second deployment is configured, removed, and asserted gone from the unit table with no overrides left).
         plan:
             - check: command=charly status --json
               id: status-shows-pod
@@ -101,4 +101,39 @@ check-pod:
               command:
                 command: ${CHARLY_BIN} volume reset check-pod no-such-cache --shared
                 in_container: false
+            - check: "`charly remove` tears a second, disposable deployment of this image down end to end — `config` writes its quadlet unit and deploy entry, `remove` exits 0, the unit leaves `systemctl --user list-unit-files` after the daemon reload (removeUnitFiles) and `charly deploy show` reports no overrides for it (cleanDeployEntryAndReport)"
+              id: remove-leg-cleans-deploy
+              context:
+                - runtime
+              command:
+                command: |
+                  set -eu
+                  if ${CHARLY_BIN} status --json | grep -q 'check-pod-remove-child' || systemctl --user list-unit-files | grep -q 'charly-check-pod-remove-child'; then
+                    ${CHARLY_BIN} remove check-pod-remove-child
+                  fi
+                  ${CHARLY_BIN} deploy add check-pod-remove-child
+                  ${CHARLY_BIN} config check-pod-remove-child
+                  if ! systemctl --user list-unit-files | grep -q 'charly-check-pod-remove-child'; then
+                    echo 'the unit was not generated' >&2
+                    exit 1
+                  fi
+                  ${CHARLY_BIN} remove check-pod-remove-child
+                  if systemctl --user list-unit-files | grep -q 'charly-check-pod-remove-child'; then
+                    echo 'a unit survived remove' >&2
+                    exit 1
+                  fi
+                  if ${CHARLY_BIN} deploy show check-pod-remove-child 2>&1 | grep -q 'publication:'; then
+                    echo 'the deploy overrides survived remove' >&2
+                    exit 1
+                  fi
+                in_container: false
+
+# check-pod-remove-child — the throwaway second deployment the check-pod bed's remove leg
+# creates and destroys, so `charly remove` runs end to end on a disposable target.
+check-pod-remove-child:
+    pod:
+        image: check-pod
+        disposable: true
+        lifecycle: dev
+        description: Throwaway deployment of the check-pod image, created and removed by the check-pod bed's remove-leg step; never deployed on its own.
 
