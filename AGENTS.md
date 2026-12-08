@@ -21,8 +21,9 @@ Canonical files:
 - `candy/plugin-pod/` — the Go source: `plugin.go`, `command.go`, `pod_cmd.go`,
   `enc_cmd.go`, `host_seams.go`, `remove_orchestration.go`, `remove_tunnel.go`,
   `service_resolve.go`, `schema/pod.cue`, `cmd/serve/main.go`.
-- `charly.yml` — the root manifest (`discover: candy` + `discover: box`) + the
-  `check-pod` disposable R10 bed.
+- `charly.yml` — the root manifest (`discover: candy` + `discover: box`), the
+  `check-pod` disposable R10 bed (including its remove leg and the throwaway
+  `check-pod-remove-child` deployment that leg creates and removes).
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 - `README.md` — user overview only; never agent guidance.
 
