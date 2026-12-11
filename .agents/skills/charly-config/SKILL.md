@@ -53,7 +53,7 @@ A volume's container `path` and its `sharing` are declared by the IMAGE's layer 
 `volume: {path, sharing}`) and read back from the image label. `charly config` only chooses the
 local BACKING and, for a bind, where it lives on this machine:
 
-- `--bind name[=host]` — a host bind mount at `host` (required for `bind`).
+- `--bind name[=host]` — a host bind mount at `host`; without `host` the directory is `<volumes_path>/<deploy>/<name>`, created by `charly config`.
 - `--encrypt name[=host]` — an encrypted (gocryptfs) store; `host` optional.
 - `-v name:bind:HOST`, `-v name:encrypted[:HOST]`, `-v name:volume` — the same as one flag.
 
@@ -136,7 +136,7 @@ charly config my-app -v data:encrypt:/mnt/ssd       # With explicit path
 charly config my-app --bind workspace=~/project --encrypt data -v models:bind
 ```
 
-Auto-path for bind without explicit host path: `<volumes_path>/<image>/<name>` (default: `~/.local/share/charly/volumes/`).
+Auto-path for a bind without an explicit host path: `<volumes_path>/<deploy>/<name>` (`<deploy>` is the deployment name, the instance included; default `volumes_path`: `~/.local/share/charly/volumes/`).
 
 ### Bind-mounting a project checkout for `charly mcp serve`
 
