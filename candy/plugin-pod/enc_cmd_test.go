@@ -20,24 +20,21 @@ import (
 // encMount was exercised in core.
 //
 // R1 finding (surfaced porting this test) + its fix: deploykit.LoadDeployConfig() — which
-// deploykit.EncPlanFor/LoadEncryptedVolume called — silently degrades to "no entries" OUTSIDE
+// deploykit.EncPlanFor calls — silently degrades to "no entries" OUTSIDE
 // the charly-core process (see deploy_file.go's own comment on this exact historical failure
-// mode). pluginEncMount/Unmount/Status/Passwd now route through the cycle-free plugin-side
-// loaderkit.LoadHostDeployConfigViaExecutor helper (→ EncPlanForConfig/EncStatusFromConfig)
-// instead of the placement-dependent bare call — #55 coneC Unit C2 retired the former
-// deploykit.LoadDeployConfigViaSeam host-seam round-trip — the same fix
-// candy/plugin-pod/remove_orchestration.go's resolveSidecarNames already applies for the
-// identical bug class.
+// mode). pluginEncMount/Unmount/Status/Passwd read the merged project+per-host deploy tree over
+// the reverse channel (loadEncDeployConfig → loaderkit.ResolveMergedDeployConfigViaExecutor →
+// EncPlanForConfig/EncStatusFromConfig), never that bare call.
 //
-// The new helper drives the FULL LoadUnified pipeline over the reverse channel (schema gate +
-// the LoadSeams), which a HostBuild-only test double cannot faithfully fake, so loadPodDeployConfig
+// The read drives the FULL LoadUnified pipeline over the reverse channel (schema gate + the
+// LoadSeams), which a HostBuild-only test double cannot faithfully fake, so loadEncDeployConfig
 // is a package-var seam (enc_cmd.go) these tests swap for a canned *DeployConfig. The
-// nil-executor guard (TestPluginEncMount_NilExecutorErrors) keeps the REAL helper to prove the
-// loud-error contract still holds when no reverse channel is stashed.
+// nil-executor guard (TestPluginEncMount_NilExecutorErrors) keeps the REAL read to prove it fails
+// loudly when no reverse channel is stashed.
 
 // fakeExecutorServiceClient is a minimal pb.ExecutorServiceClient test double covering the ONE
 // RPC these tests still need once the deploy-config load is swapped: InvokeProvider (verb:credential).
-// HostBuild is no longer reached (loadPodDeployConfig is swapped); every other RPC panics if called.
+// HostBuild is no longer reached (loadEncDeployConfig is swapped); every other RPC panics if called.
 type fakeExecutorServiceClient struct {
 	pb.ExecutorServiceClient
 	invokeProviderReply *pb.InvokeReply
@@ -45,7 +42,7 @@ type fakeExecutorServiceClient struct {
 }
 
 func (f *fakeExecutorServiceClient) HostBuild(_ context.Context, _ *pb.HostBuildRequest, _ ...grpc.CallOption) (*pb.HostBuildReply, error) {
-	panic("HostBuild should not be reached: loadPodDeployConfig is swapped in these tests")
+	panic("HostBuild should not be reached: loadEncDeployConfig is swapped in these tests")
 }
 
 func (f *fakeExecutorServiceClient) InvokeProvider(_ context.Context, _ *pb.InvokeProviderRequest, _ ...grpc.CallOption) (*pb.InvokeReply, error) {
@@ -55,7 +52,7 @@ func (f *fakeExecutorServiceClient) InvokeProvider(_ context.Context, _ *pb.Invo
 	return f.invokeProviderReply, nil
 }
 
-// testDeployConfig builds the canned DeployConfig the swapped loadPodDeployConfig returns: one
+// testDeployConfig builds the canned DeployConfig the swapped loadEncDeployConfig returns: one
 // "testimg" deploy entry + two encrypted volumes (mirrors the former YAML fixture's node-form
 // shape, constructed directly as Go structs — no on-disk charly.yml + no reverse channel needed).
 func testDeployConfig(t *testing.T, dir string) *deploykit.DeployConfig {
@@ -73,13 +70,21 @@ func testDeployConfig(t *testing.T, dir string) *deploykit.DeployConfig {
 	}
 }
 
-// swapLoadPodDeployConfig replaces the package-var loadPodDeployConfig with one returning the
-// canned dc, restoring the real helper on cleanup.
+// swapLoadPodDeployConfig replaces the per-host read the volume and removal commands use.
 func swapLoadPodDeployConfig(t *testing.T, dc *deploykit.DeployConfig) {
 	t.Helper()
 	orig := loadPodDeployConfig
 	t.Cleanup(func() { loadPodDeployConfig = orig })
 	loadPodDeployConfig = func() (*deploykit.DeployConfig, error) { return dc, nil }
+}
+
+// swapLoadEncDeployConfig replaces the package-var loadEncDeployConfig with one returning the
+// canned dc, restoring the real helper on cleanup.
+func swapLoadEncDeployConfig(t *testing.T, dc *deploykit.DeployConfig) {
+	t.Helper()
+	orig := loadEncDeployConfig
+	t.Cleanup(func() { loadEncDeployConfig = orig })
+	loadEncDeployConfig = func(string, string) (*deploykit.DeployConfig, error) { return dc, nil }
 }
 
 // installFakeExecutor stashes cmdExec/cmdCtx (host_seams.go's package vars — normally set by
@@ -109,7 +114,7 @@ func TestPluginEncMount_ShortCircuit_AllMounted(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	swapLoadPodDeployConfig(t, testDeployConfig(t, dir))
+	swapLoadEncDeployConfig(t, testDeployConfig(t, dir))
 	installFakeExecutor(t, &fakeExecutorServiceClient{
 		invokeProviderErr: errors.New("verb:credential unexpectedly invoked — the short-circuit should have skipped it"),
 	})
@@ -141,7 +146,7 @@ func TestPluginEncMount_NoShortCircuit_WhenOneUnmounted(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	swapLoadPodDeployConfig(t, testDeployConfig(t, dir))
+	swapLoadEncDeployConfig(t, testDeployConfig(t, dir))
 	installFakeExecutor(t, &fakeExecutorServiceClient{
 		invokeProviderErr: errors.New("verb:credential unreachable (test double)"),
 	})
@@ -157,13 +162,13 @@ func TestPluginEncMount_NoShortCircuit_WhenOneUnmounted(t *testing.T) {
 }
 
 // TestPluginEncStatus_RoutesThroughSeam proves pluginEncStatus reaches the deploy config via the
-// swapped loader (the package-var loadPodDeployConfig) rather than degrading silently — a nil
+// swapped loader (the package-var loadEncDeployConfig) rather than degrading silently — a nil
 // cmdExec would previously make EncPlanFor/EncStatus's bare LoadDeployConfig() silently report
 // "no encrypted volumes" instead of erroring; this asserts the loader is actually consulted (no
 // error) and prints the loaded volumes rather than a false "not configured" outcome.
 func TestPluginEncStatus_RoutesThroughSeam(t *testing.T) {
 	dir := t.TempDir()
-	swapLoadPodDeployConfig(t, testDeployConfig(t, dir))
+	swapLoadEncDeployConfig(t, testDeployConfig(t, dir))
 	installFakeExecutor(t, &fakeExecutorServiceClient{})
 
 	if err := pluginEncStatus("testimg", ""); err != nil {
@@ -173,8 +178,8 @@ func TestPluginEncStatus_RoutesThroughSeam(t *testing.T) {
 
 // TestPluginEncMount_NilExecutorErrors covers the nil-executor guard on the REAL loader path — a
 // command not compiled-in (cmdExec never stashed) gets a clean error instead of a nil-pointer
-// panic reaching into deploykit. Uses the un-swapped real loadPodDeployConfig (which calls
-// loaderkit.LoadHostDeployConfigViaExecutor → LoadUnifiedViaExecutor → errors on a nil executor).
+// panic reaching into deploykit. Uses the un-swapped real loadEncDeployConfig, whose first step
+// (the host seam) errors on a nil executor.
 func TestPluginEncMount_NilExecutorErrors(t *testing.T) {
 	origExec, origCtx := cmdExec, cmdCtx
 	t.Cleanup(func() { cmdExec, cmdCtx = origExec, origCtx })
