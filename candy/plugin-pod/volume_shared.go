@@ -1,11 +1,14 @@
 package pod
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/opencharly/sdk/deploykit"
+	"github.com/opencharly/sdk/kit"
 	"github.com/opencharly/spec/spec"
 )
 
@@ -59,6 +62,49 @@ func deployImageBox(boxName, instance string, engine spec.EngineName) (string, e
 	return imageBoxFromMetadata(ref, meta, err)
 }
 
+// sharedVolumeUsers returns the keys of the OTHER configured pod deployments of imageBox. Each of
+// them mounts the box's shared volumes whatever it is named, so the answer comes from the box every
+// deployment's image carries, never from the deploy keys (D-VOL-5). It fails closed: a deployment
+// whose image cannot be read may be one of them, and every such deployment is named in the error.
+// An image without opencharly metadata declares no volume and is no user.
+func sharedVolumeUsers(dc *deploykit.DeployConfig, selfKey, imageBox string, rt *kit.ResolvedRuntime) ([]string, error) {
+	var users []string
+	var unreadable []error
+	for key, node := range dc.Deploy {
+		if key == selfKey || deploykit.ClassifyTarget(&node) != "pod" {
+			continue
+		}
+		boxName, instance := spec.ParseDeployKey(key)
+		meta, err := deploymentMetadata(dc, boxName, instance, rt)
+		switch {
+		case err != nil:
+			unreadable = append(unreadable, fmt.Errorf("deployment %s: %w", key, err))
+		case meta != nil && meta.Box == imageBox:
+			users = append(users, key)
+		}
+	}
+	if len(unreadable) > 0 {
+		slices.SortFunc(unreadable, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
+		return nil, errors.Join(unreadable...)
+	}
+	slices.Sort(users)
+	return users, nil
+}
+
+// deploymentMetadata reads the image metadata of one configured deployment on that deployment's
+// own engine, whose image store holds it.
+func deploymentMetadata(dc *deploykit.DeployConfig, boxName, instance string, rt *kit.ResolvedRuntime) (*spec.BoxMetadata, error) {
+	sel, err := resolvePodSelectionFromConfig(dc, boxName, instance, rt)
+	if err != nil {
+		return nil, err
+	}
+	ref, err := deployImageRef(dc, boxName, instance)
+	if err != nil {
+		return nil, err
+	}
+	return deploykit.ExtractMetadata(string(sel.Engine()), ref)
+}
+
 // imageBoxFromMetadata turns an image inspect into the box name, keeping each failure arm its
 // own message: an inspect error wraps the cause, and an empty inspect (nil, nil) names the
 // missing metadata instead of rendering `%!w(<nil>)`.
@@ -105,9 +151,9 @@ func printVolume(bin, name, suffix string) {
 
 // sharedResetTarget is the shared volume a reset names, refusing while another deployment of
 // the box is configured.
-func sharedResetTarget(imageBox, name string, siblings []string) (string, error) {
-	if len(siblings) > 0 {
-		return "", fmt.Errorf("shared volume %s is used by other deployments of the box (%s); remove them first", name, strings.Join(siblings, ", "))
+func sharedResetTarget(imageBox, name string, users []string) (string, error) {
+	if len(users) > 0 {
+		return "", fmt.Errorf("shared volume %s is used by other deployments of the box (%s); remove them first", name, strings.Join(users, ", "))
 	}
 	return deploykit.SharedVolumeName(imageBox, name), nil
 }

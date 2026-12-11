@@ -210,9 +210,9 @@ func ensureContainersRemoved(engine string, names []string) {
 // other deployments (opencharly/pod-openwebui#19), so tearing a deploy down must not erase a
 // credential another deploy resolves. What dies here is this deploy's own ENGINE object.
 //
-// Podman secret names are box-scoped, not instance-scoped ("charly-<box>-<slug>"), so two
-// deployments of one box SHARE them. Removing one would break the other, so the cleanup
-// refuses (and says so) while another deployment of the same box is still configured.
+// Podman secret names carry the deploy's base name and no instance ("charly-<box>-<slug>"), so
+// every instance of that base name SHARES them. Removing one would break the other, so the cleanup
+// refuses (and says so) while another instance is still configured.
 func removeProvisionedSecrets(engine, boxName, instance string) {
 	siblings, readable := siblingDeployments(boxName, instance)
 	if !readable {
@@ -236,8 +236,10 @@ func removeProvisionedSecrets(engine, boxName, instance string) {
 	fmt.Fprintf(os.Stderr, "Removed %d provisioned podman secret(s) for %s\n", len(names), boxName)
 }
 
-// siblingDeployments returns the charly.yml keys of the OTHER deployments of the same box,
-// read from the host deploy config — the exact source. Container names cannot answer this:
+// siblingDeployments returns the charly.yml keys of the OTHER deployments of the same base name
+// ("<box>" and "<box>/<instance>") — the key the podman secrets are named by — read from the host
+// deploy config, the exact source. The deployments of one IMAGE box, which share its volumes under
+// any name, are sharedVolumeUsers'. Container names cannot answer this:
 // the default instance's container is "charly-<box>" (no trailing dash), a named instance's is
 // "charly-<box>-<instance>", and a SIDECAR of this very deploy is also "charly-<box>-<sidecar>",
 // so any prefix scan either misses the default instance or mistakes our own sidecars for a

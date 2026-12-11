@@ -101,7 +101,7 @@ check-pod:
               command:
                 command: ${CHARLY_BIN} volume reset check-pod no-such-cache --shared
                 in_container: false
-            - check: "`charly remove` tears a second, disposable deployment of this image down end to end — `config` writes its quadlet unit and deploy entry, `remove` exits 0, the unit leaves `systemctl --user list-unit-files` after the daemon reload (removeUnitFiles) and `charly deploy show` reports no overrides for it (cleanDeployEntryAndReport)"
+            - check: "`charly remove` tears a second, disposable deployment of this image down end to end — `config` writes its quadlet unit and deploy entry; while it is configured, `volume reset --shared` through `check-pod` refuses and names it, because it mounts the same box-wide volume under another name; `remove` exits 0, the unit leaves `systemctl --user list-unit-files` after the daemon reload (removeUnitFiles) and `charly deploy show` reports no overrides for it (cleanDeployEntryAndReport)"
               id: remove-leg-cleans-deploy
               context:
                 - runtime
@@ -115,6 +115,14 @@ check-pod:
                   ${CHARLY_BIN} config check-pod-remove-child
                   if ! systemctl --user list-unit-files | grep -q 'charly-check-pod-remove-child'; then
                     echo 'the unit was not generated' >&2
+                    exit 1
+                  fi
+                  if reset=$(${CHARLY_BIN} volume reset check-pod no-such-cache --shared 2>&1); then
+                    echo "the shared reset was not refused: $reset" >&2
+                    exit 1
+                  fi
+                  if ! grep -q 'other deployments of the box (.*check-pod-remove-child' <<< "$reset"; then
+                    echo "the refusal does not name the second deployment: $reset" >&2
                     exit 1
                   fi
                   ${CHARLY_BIN} remove check-pod-remove-child
