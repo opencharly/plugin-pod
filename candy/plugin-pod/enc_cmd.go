@@ -233,10 +233,24 @@ var loadPodDeployConfig = func() (*deploykit.DeployConfig, error) {
 	return loaderkit.LoadHostDeployConfigViaExecutor(cmdCtx, cmdExec)
 }
 
+// loadEncDeployConfig is the encrypted-volume commands' read: the merged project and per-host
+// deploy tree, because a deployment's `mount:` map is authored in the project and the per-host
+// record alone names none of its encrypted mounts. The unit's ExecStartPre carries the project
+// directory (deploykit.UnitCharlyEnv), so `charly config mount` at boot resolves the same
+// deployment the deploy that wrote the unit did. A package var for the same test reason as
+// loadPodDeployConfig.
+var loadEncDeployConfig = func(boxName, instance string) (*deploykit.DeployConfig, error) {
+	var pre spec.DeployPluginsConnectReply
+	if err := hostPodSeamReply("deploy-plugins-connect", spec.DeployPluginsConnectRequest{Path: spec.DeployKey(boxName, instance)}, &pre); err != nil {
+		return nil, err
+	}
+	return loaderkit.ResolveMergedDeployConfigViaExecutor(cmdCtx, cmdExec, pre.Dir)
+}
+
 // pluginEncStatus prints encrypted-volume status — zero credential coupling (mirrors
 // charly/enc.go's encStatus 1:1), routed through the seam-aware EncStatusFromConfig.
 func pluginEncStatus(boxName, instance string) error {
-	dc, err := loadPodDeployConfig()
+	dc, err := loadEncDeployConfig(boxName, instance)
 	if err != nil {
 		return err
 	}
@@ -247,7 +261,7 @@ func pluginEncStatus(boxName, instance string) error {
 // Fast path preserved BYTE-IDENTICAL: if every requested volume is already mounted, return nil
 // without querying the credential store at all (keyring-resilient restart).
 func pluginEncMount(boxName, instance, volume string) error {
-	dc, err := loadPodDeployConfig()
+	dc, err := loadEncDeployConfig(boxName, instance)
 	if err != nil {
 		return err
 	}
@@ -283,7 +297,7 @@ func pluginEncMount(boxName, instance, volume string) error {
 
 // pluginEncUnmount unmounts encrypted volumes for an image (direct port of enc.go's encUnmount).
 func pluginEncUnmount(boxName, instance, volume string) error {
-	dc, err := loadPodDeployConfig()
+	dc, err := loadEncDeployConfig(boxName, instance)
 	if err != nil {
 		return err
 	}
@@ -318,7 +332,7 @@ func pluginAskPassword(envVar, id, prompt string) (string, error) {
 // pluginEncPasswd changes the gocryptfs password for all encrypted volumes of an image (direct
 // port of enc.go's encPasswd, byte-identical mount-guard + triple-prompt behavior).
 func pluginEncPasswd(boxName, instance string) error {
-	dc, err := loadPodDeployConfig()
+	dc, err := loadEncDeployConfig(boxName, instance)
 	if err != nil {
 		return err
 	}
