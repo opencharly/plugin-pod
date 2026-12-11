@@ -20,11 +20,16 @@ charly-native replacement for ad-hoc `podman volume ls/inspect/rm`.
   `(shared)`.
 - `charly volume reset <box> <name> [-i <instance>]` — remove ONE named volume so
   the next `charly start` recreates it fresh. `<name>` is bare
-  (e.g. `tailscale-state`) or the full `charly-<box>-<name>` form.
+  (e.g. `tailscale-state`) or the full `charly-<box>-<name>` form. A shared
+  volume's full name is refused here: it is reset by its bare name with
+  `--shared`.
 - `charly volume reset <box> <name> --shared` — reset the image box's SHARED
   volume (`charly-shared-<image-box>-<name>`). It refuses while any other
   deployment of that box is configured, because removing the one store would wipe
-  every instance's data.
+  every one's data. The deployments of a box are those whose image carries that
+  box, whatever they are named, and the refusal lists them. It also refuses,
+  naming them, while a configured pod deployment's image cannot be read, because
+  that deployment may be one of them: pull or build its image, or remove it.
 
 ## Shared vs exclusive volumes
 

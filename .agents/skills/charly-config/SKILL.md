@@ -66,7 +66,8 @@ deployment, keyed by the deploy key; `shared` is ONE store per image box
 bind or an encrypted store alike. A database data directory is always exclusive; a cache or model
 store is what shared is for. Seeding a shared volume is merge-only and serialized by a file lock,
 so concurrent instance configs cannot clobber it. `charly volume list` marks shared rows
-`(shared)`; `volume reset --shared` refuses while a sibling deployment of the box is configured.
+`(shared)`; `volume reset --shared` refuses while another deployment of the box is configured, under any
+name.
 
 ## Setup Flags
 

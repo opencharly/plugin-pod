@@ -432,16 +432,23 @@ func (c *VolumeResetCmd) Run() error {
 	}
 	bin := sel.binary()
 	full := c.Name
+	if !c.Shared && deploykit.IsSharedVolumeName(full) {
+		return fmt.Errorf("volume %s is a shared volume of the box; reset it by its bare name with --shared", full)
+	}
 	if c.Shared {
 		imageBox, err := deployImageBox(boxName, c.Instance, sel.Engine())
 		if err != nil {
 			return err
 		}
-		siblings, ok := siblingDeployments(boxName, c.Instance)
-		if !ok {
-			return fmt.Errorf("cannot verify sibling deployments for %s — refusing a shared-volume reset", boxName)
+		dc, err := loadPodDeployConfig()
+		if err != nil {
+			return fmt.Errorf("reading the deploy config: %w", err)
 		}
-		full, err = sharedResetTarget(imageBox, c.Name, siblings)
+		users, err := sharedVolumeUsers(dc, spec.DeployKey(boxName, c.Instance), imageBox, rt)
+		if err != nil {
+			return fmt.Errorf("cannot tell which deployments mount shared volume %s — refusing the reset: %w", c.Name, err)
+		}
+		full, err = sharedResetTarget(imageBox, c.Name, users)
 		if err != nil {
 			return err
 		}
