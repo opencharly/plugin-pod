@@ -49,25 +49,13 @@ This is the **single entry point** for **container** deployment setup. `charly s
 
 ## Volume scope and backing
 
-A volume's container `path` and its `sharing` are declared by the IMAGE's layer (the candy
-`volume: {path, sharing}`) and read back from the image label. `charly config` only chooses the
-local BACKING and, for a bind, where it lives on this machine:
+A candy declares mount points (a guest `path` and the `lease` a writer takes); a deployment's
+`mount:` map says which volume each one gets (`/charly-core:deploy`). `charly config` places them
+from the command line and records the result in the local document:
 
-- `--bind name[=host]` — a host bind mount at `host`; without `host` the directory is `<volumes_path>/<deploy>/<name>`, created by `charly config`.
-- `--encrypt name[=host]` — an encrypted (gocryptfs) store; `host` optional.
-- `-v name:bind:HOST`, `-v name:encrypted[:HOST]`, `-v name:volume` — the same as one flag.
-
-The entry never restates the container path or the sharing, and a name the image does not declare
-is rejected (`volume "x" is not declared by box <image>`).
-
-Sharing is orthogonal to the backing: `exclusive` (the default) is one stored directory per
-deployment, keyed by the deploy key; `shared` is ONE store per image box
-(`charly-shared-<image-box>-<name>`) mounted by every deployment of that box — a named volume, a
-bind or an encrypted store alike. A database data directory is always exclusive; a cache or model
-store is what shared is for. Seeding a shared volume is merge-only and serialized by a file lock,
-so concurrent instance configs cannot clobber it. `charly volume list` marks shared rows
-`(shared)`; `volume reset --shared` refuses while another deployment of the box is configured, under any
-name.
+- `--bind name[=host]` — a host bind mount; without `host` the authored host is kept, else the directory is charly's own.
+- `--encrypt name` — an encrypted (gocryptfs) volume.
+- `-v name:bind:HOST`, `-v name:encrypted`, `-v name:volume` — the same as one flag.
 
 ## Setup Flags
 
@@ -117,11 +105,11 @@ name.
 
 ## Volume Backing
 
-Volumes declared in charly.yml default to named volumes. At `charly config` time, backing can be changed per-volume:
+A mount point is a host directory of the deployment's own unless a placement says otherwise. `charly config` places it per mount point:
 
 ```bash
-# Named volume (default)
-charly config my-app
+# An engine volume instead of a directory
+charly config my-app -v data:volume
 
 # Bind mount to host directory
 charly config my-app --bind workspace=~/project
@@ -130,17 +118,16 @@ charly config my-app -v workspace:bind:~/project    # Equivalent
 # Encrypted (gocryptfs)
 charly config my-app --encrypt data
 charly config my-app -v data:encrypted              # Equivalent
-charly config my-app -v data:encrypt:/mnt/ssd       # With explicit path
 
 # Multiple volumes
 charly config my-app --bind workspace=~/project --encrypt data -v models:bind
 ```
 
-Auto-path for a bind without an explicit host path: `<volumes_path>/<deploy>/<name>` (`<deploy>` is the deployment name, the instance included; default `volumes_path`: `~/.local/share/charly/volumes/`).
+A bind without a host, where none is authored, is a directory under `$CHARLY_DATA_HOME/volume/`.
 
 ### Bind-mounting a project checkout for `charly mcp serve`
 
-The `charly-mcp` layer declares a `project` volume at `/workspace` (the volume NAME stays `project` for a stable deployer API) and sets `env: CHARLY_PROJECT_DIR=/workspace`. Bind-mount your opencharly checkout at config time so build-mode MCP tools (`box.build`, `box.list.boxes`, `box.inspect`) can read `charly.yml`. Alternatively, skip the bind-mount and `charly mcp serve` will auto-fall back to the upstream `opencharly/charly` repo (see `/charly-build:charly-mcp-cmd` "Project-dir wiring"):
+The `charly-mcp` layer declares a `project` mount point at `/workspace` (its name stays `project` for a stable deployer API) and sets `env: CHARLY_PROJECT_DIR=/workspace`. Bind-mount your opencharly checkout at config time so build-mode MCP tools (`box.build`, `box.list.boxes`, `box.inspect`) can read `charly.yml`. Alternatively, skip the bind-mount and `charly mcp serve` will auto-fall back to the upstream `opencharly/charly` repo (see `/charly-build:charly-mcp-cmd` "Project-dir wiring"):
 
 ```bash
 charly config charly-arch --bind project=/home/you/opencharly
@@ -290,7 +277,7 @@ The quadlet is still written with the conflicting port, so `charly start` will f
 All configuration is persisted to `~/.config/charly/charly.yml` in the compact
 node-form — an optional top-level `provides:` directive, and each
 deploy as a name-first `<name>: {<substrate-kind>: <body>}` entry whose substrate-kind
-value carries the scalars, collections (`port:`/`volume:`/…), and `plan:` inline, with
+value carries the scalars, collections (`publish:`/`mount:`/…), and `plan:` inline, with
 any nested/peer members as sibling child nodes (no `deploy:` map wrapper, no `target:`
 field — the substrate kind at the edge selects the target):
 
@@ -301,10 +288,8 @@ my-app:
     tag: latest
     data_seeded: true
     data_source: "my-app:latest"
-    volume:
-      - name: workspace
-        type: bind
-        host: ~/project
+    mount:
+      workspace: {type: bind, host: ~/project}
 ```
 
 ## Common Workflows
