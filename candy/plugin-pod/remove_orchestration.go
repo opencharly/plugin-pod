@@ -15,6 +15,7 @@ import (
 	"github.com/opencharly/sdk/kit"
 	"github.com/opencharly/sdk/loaderkit"
 	"github.com/opencharly/spec/spec"
+	"github.com/opencharly/spec/storeroot"
 	"gopkg.in/yaml.v3"
 )
 
@@ -157,13 +158,19 @@ func removeVolumes(engine, boxName, instance string) {
 // pattern preserved).
 var dropOverlayImagesByRef = kit.RemoveImagesByReference
 
-// unmountRemovedDeployment unmounts a removed deployment's encrypted volumes, so no plaintext of it
-// stays readable. The cipher stays; a later config mounts it again.
-func unmountRemovedDeployment(boxName, instance string) error {
+// releaseRemovedDeployment lets go of what only a configured deployment holds: its mounted
+// encrypted plaintext, so none of it stays readable (the cipher stays; a later config mounts it
+// again), and its fill plan.
+func releaseRemovedDeployment(boxName, instance string) error {
+	name := kit.ContainerNameInstance(boxName, instance)
 	if err := pluginEncUnmount(boxName, instance, ""); err != nil {
-		return fmt.Errorf("unmounting the encrypted volumes of %s: %w", kit.ContainerNameInstance(boxName, instance), err)
+		return fmt.Errorf("unmounting the encrypted volumes of %s: %w", name, err)
 	}
-	return nil
+	stateDir, err := storeroot.Dir(storeroot.RootState)
+	if err != nil {
+		return fmt.Errorf("resolve the state root: %w", err)
+	}
+	return deploykit.WriteMountFillPlan(stateDir, name, spec.MountFillPlan{})
 }
 
 // purgeDeployArtifacts removes everything `charly remove --purge` owns for a deploy: its named
@@ -608,7 +615,7 @@ func runPodRemove(box, instance string, purge, keepDeploy bool, cliEnv []string,
 		}
 
 		// The containers are gone and the deploy entry that names the volumes is still there.
-		if err := unmountRemovedDeployment(boxName, instance); err != nil {
+		if err := releaseRemovedDeployment(boxName, instance); err != nil {
 			return err
 		}
 		if purge {
@@ -632,7 +639,7 @@ func runPodRemove(box, instance string, purge, keepDeploy bool, cliEnv []string,
 
 	fmt.Fprintf(os.Stderr, "Removed container %s\n", name)
 
-	if err := unmountRemovedDeployment(boxName, instance); err != nil {
+	if err := releaseRemovedDeployment(boxName, instance); err != nil {
 		return err
 	}
 	if purge {

@@ -34,6 +34,7 @@ This is the **single entry point** for **container** deployment setup. `charly s
 | Mount volumes | `charly config mount <image>` | Mount encrypted volumes |
 | Unmount volumes | `charly config unmount <image>` | Unmount encrypted volumes |
 | Change password | `charly config passwd <image>` | Change gocryptfs password |
+| Fill volumes | `charly config fill <image>` | Run the deployment's `command` pull rows in its running container |
 | Remove config | `charly config remove <image>` | Disable quadlet service (quadlet file remains) |
 
 ## Subcommands
@@ -606,3 +607,13 @@ Source: `spec/hostenv/envfile.go` (`normalizeNoProxy`), `sdk/deploykit/deploy_st
 Source: `candy/plugin-deploy-pod/config_setup.go` / `plugin.go` (the `charly config` command grammar + `OpConfigSetup` drive — the former `charly/config_image.go` is DELETED, K-wave 2), `sdk/deploykit/quadlet.go` / `quadlet_pod.go` + `candy/plugin-deploy-pod/config_write.go` (quadlet generation — the former `charly/quadlet.go`/`charly/quadlet_pod.go` are DELETED, K-wave 2), `sdk/deploykit/deploy_state.go` (deploy state — the former `charly/deploy.go` is DELETED, K-wave 2), `candy/plugin-pod/enc_cmd.go` (encrypted volumes — the former `charly/enc.go` is DELETED, K-wave 2), `candy/plugin-fleet/secrets_artifacts.go` (secret provisioning — the former `charly/secrets.go` is DELETED, K-wave 2), `sdk/deploykit/data.go` (data seeding — the former `charly/data.go` is DELETED, K-wave 2).
 
 Live-deploy verification: see /charly-check:check (the 11 Testing Standards) and /charly-internals:disposable.
+
+## Command pulls
+
+A mount point's `pull:` with a `command` row runs in the deployment, not at `charly config`: the
+command is a tool of the box. `config` writes the deployment's fill plan, and the unit runs
+`ExecStartPost=charly config fill <image>`, so the unit is active only when the rows are done
+(`background: true` rows run in a transient unit of their own). Each row waits for the services its
+`after:` names to be running, is skipped while its guard holds, and runs under the volume's lock.
+All rows of such a mount run there, in order, on every backing. `run_mode=direct` runs the fill
+after the launch; `run_mode=systemd-unit` refuses a `command` pull, its unit cannot run one.
