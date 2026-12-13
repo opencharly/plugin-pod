@@ -238,8 +238,8 @@ func removeProvisionedSecrets(engine, boxName, instance string) {
 
 // siblingDeployments returns the charly.yml keys of the OTHER deployments of the same base name
 // ("<box>" and "<box>/<instance>") — the key the podman secrets are named by — read from the host
-// deploy config, the exact source. The deployments of one IMAGE box, which share its volumes under
-// any name, are sharedVolumeUsers'. Container names cannot answer this:
+// deploy config, the exact source.
+// Container names cannot answer this:
 // the default instance's container is "charly-<box>" (no trailing dash), a named instance's is
 // "charly-<box>-<instance>", and a SIDECAR of this very deploy is also "charly-<box>-<sidecar>",
 // so any prefix scan either misses the default instance or mistakes our own sidecars for a

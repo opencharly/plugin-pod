@@ -385,25 +385,13 @@ func (c *VolumeListCmd) Run() error {
 	// A base deploy's prefix is a prefix of its sibling instances' volume names,
 	// so the shared ownedDeployVolumes filter excludes any live sibling's volumes.
 	names := ownedDeployVolumes(strings.Split(strings.TrimSpace(string(out)), "\n"), boxName, c.Instance)
-	imageBox, err := deployImageBox(boxName, c.Instance, sel.Engine())
-	if err != nil {
-		return err
-	}
-	shared, err := sharedVolumeNames(bin, imageBox)
-	if err != nil {
-		return err
-	}
-	if len(names) == 0 && len(shared) == 0 {
+	if len(names) == 0 {
 		fmt.Printf("No named volumes for %s (prefix %s)\n", boxName, prefix)
 		return nil
 	}
 	sort.Strings(names)
-	sort.Strings(shared)
 	for _, n := range names {
-		printVolume(bin, n, "")
-	}
-	for _, n := range shared {
-		printVolume(bin, n, "\t(shared)")
+		printVolume(bin, n)
 	}
 	return nil
 }
@@ -417,7 +405,6 @@ type VolumeResetCmd struct {
 	Box      string `arg:"" help:"Box / deploy name"`
 	Name     string `arg:"" help:"Volume name — bare (e.g. tailscale-state) or the full charly-<box>-<name> form"`
 	Instance string `short:"i" name:"instance" help:"Instance name"`
-	Shared   bool   `name:"shared" help:"Reset the box's shared volume (one store for every deployment of the box)"`
 }
 
 func (c *VolumeResetCmd) Run() error {
@@ -432,27 +419,7 @@ func (c *VolumeResetCmd) Run() error {
 	}
 	bin := sel.binary()
 	full := c.Name
-	if !c.Shared && deploykit.IsSharedVolumeName(full) {
-		return fmt.Errorf("volume %s is a shared volume of the box; reset it by its bare name with --shared", full)
-	}
-	if c.Shared {
-		imageBox, err := deployImageBox(boxName, c.Instance, sel.Engine())
-		if err != nil {
-			return err
-		}
-		dc, err := loadPodDeployConfig()
-		if err != nil {
-			return fmt.Errorf("reading the deploy config: %w", err)
-		}
-		users, err := sharedVolumeUsers(dc, spec.DeployKey(boxName, c.Instance), imageBox, rt)
-		if err != nil {
-			return fmt.Errorf("cannot tell which deployments mount shared volume %s — refusing the reset: %w", c.Name, err)
-		}
-		full, err = sharedResetTarget(imageBox, c.Name, users)
-		if err != nil {
-			return err
-		}
-	} else if !strings.HasPrefix(full, "charly-") {
+	if !strings.HasPrefix(full, "charly-") {
 		full = kit.ContainerNameInstance(boxName, c.Instance) + "-" + c.Name
 	}
 	if out, err := exec.Command(bin, "volume", "rm", full).CombinedOutput(); err != nil {
@@ -786,4 +753,19 @@ func (c *CpCmd) Run() error {
 		return fmt.Errorf("%s cp %s %s: %w", engine, src, dst, err)
 	}
 	return nil
+}
+
+// formatVolume renders one volume's list line.
+func formatVolume(name, mount string) string {
+	return name + "\t" + mount
+}
+
+// printVolume prints a volume's name and mountpoint.
+func printVolume(bin, name string) {
+	mp, err := exec.Command(bin, "volume", "inspect", "--format", "{{.Mountpoint}}", name).Output()
+	mount := strings.TrimSpace(string(mp))
+	if err != nil {
+		mount = "(mountpoint unavailable)"
+	}
+	fmt.Println(formatVolume(name, mount))
 }
