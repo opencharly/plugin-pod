@@ -25,6 +25,13 @@ A mount whose backing is `bind`, the default, or `encrypted` is a directory and 
 volume, so neither command lists it. Which volume each mount point gets is the deployment's
 `mount:` map (`/charly-core:deploy`).
 
+## Proving a change to these verbs
+
+What `volume list` and `volume reset` see is decided by the backing `plugin-deploy-pod` gives a
+mount, so a change to that plugin's backing defaults changes what these verbs act on. Run the
+`check-pod` bed of `plugin-pod` with such a change; its `volume-verbs-act-on-engine-volumes` step
+drives both verbs on real engine volumes.
+
 ## When to use it
 
 Reset a volume to force re-initialization — a sidecar's state volume to force re-auth, or a
