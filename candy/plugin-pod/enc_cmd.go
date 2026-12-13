@@ -305,6 +305,9 @@ func pluginEncUnmount(boxName, instance, volume string) error {
 	if err != nil {
 		return err
 	}
+	if len(plan) == 0 {
+		return nil
+	}
 	return pluginEncExec(spec.EncExecInput{
 		Method:  spec.EncMethodUnmount,
 		ImageID: "charly-" + boxName,

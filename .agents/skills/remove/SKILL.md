@@ -57,8 +57,10 @@ charly remove openclaw -e CLEANUP_MODE=full
    sidecar's container is `charly-<image>-<sidecar>` and the default instance's is `charly-<image>`).
    The credential STORE entry is untouched: it can serve other deployments, so teardown never
    erases a credential (`opencharly/plugin-deploy-pod#64`, `opencharly/pod-openwebui#19`)
-5. Removes the charly.yml entry (unless `--keep-deploy`)
-6. With `--purge`: removes named volumes (`charly-<image>-<name>`)
+5. Unmounts the deployment's encrypted volumes, so none of its plaintext stays readable; the
+   cipher stays, and a later `charly config` mounts it again
+6. Removes the charly.yml entry (unless `--keep-deploy`)
+7. With `--purge`: removes named volumes (`charly-<image>-<name>`)
 
 ## Lifecycle Hooks
 
