@@ -113,6 +113,34 @@ check-pod:
                     exit 1
                   fi
                 in_container: false
+            - check: "`charly remove` unmounts the removed deployment's encrypted volume, so none of its plaintext stays readable"
+              id: remove-unmounts-encrypted
+              context:
+                - runtime
+              command:
+                command: |
+                  set -eu
+                  # Its secrets and its data root are this step's own, never the host's.
+                  mkdir -p .check && cfg=$(mktemp -d "$PWD/.check/enc-cfg.XXXXXX")
+                  export CHARLY_CONFIG_HOME="$cfg" CHARLY_DATA_HOME="$cfg/data"
+                  ${CHARLY_BIN} settings set secret_backend config
+                  plain="$XDG_RUNTIME_DIR/charly/volume/check-pod-remove-encrypted--vault"
+                  ${CHARLY_BIN} config check-pod-remove-encrypted --password auto --keep-mounted
+                  mountpoint "$plain"
+                  ${CHARLY_BIN} remove check-pod-remove-encrypted
+                  if mountpoint -q "$plain"; then echo 'the plaintext survived remove' >&2; exit 1; fi
+                  rmdir "$plain"
+                in_container: false
+
+# The deployment the remove leg with an encrypted volume creates and removes.
+check-pod-remove-encrypted:
+    pod:
+        image: check-pod
+        disposable: true
+        lifecycle: dev
+        description: Throwaway deployment with an encrypted volume, created and removed by the check-pod bed.
+        mount:
+            vault: {path: /var/cache/check-vault, type: encrypted}
 
 # check-pod-remove-child — the throwaway second deployment the check-pod bed's remove leg
 # creates and destroys, so `charly remove` runs end to end on a disposable target.

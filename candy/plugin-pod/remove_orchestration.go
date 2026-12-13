@@ -157,6 +157,15 @@ func removeVolumes(engine, boxName, instance string) {
 // pattern preserved).
 var dropOverlayImagesByRef = kit.RemoveImagesByReference
 
+// unmountRemovedDeployment unmounts a removed deployment's encrypted volumes, so no plaintext of it
+// stays readable. The cipher stays; a later config mounts it again.
+func unmountRemovedDeployment(boxName, instance string) error {
+	if err := pluginEncUnmount(boxName, instance, ""); err != nil {
+		return fmt.Errorf("unmounting the encrypted volumes of %s: %w", kit.ContainerNameInstance(boxName, instance), err)
+	}
+	return nil
+}
+
 // purgeDeployArtifacts removes everything `charly remove --purge` owns for a deploy: its named
 // podman volumes, its encrypted (gocryptfs) volumes, AND the synthesized <name>-overlay images an
 // add_candy: overlay build produced (relocated from charly/commands.go — zero core-registry
@@ -598,6 +607,10 @@ func runPodRemove(box, instance string, purge, keepDeploy bool, cliEnv []string,
 			_ = rf.Run()
 		}
 
+		// The containers are gone and the deploy entry that names the volumes is still there.
+		if err := unmountRemovedDeployment(boxName, instance); err != nil {
+			return err
+		}
 		if purge {
 			purgeDeployArtifacts(engine, boxName, instance)
 		}
@@ -619,6 +632,9 @@ func runPodRemove(box, instance string, purge, keepDeploy bool, cliEnv []string,
 
 	fmt.Fprintf(os.Stderr, "Removed container %s\n", name)
 
+	if err := unmountRemovedDeployment(boxName, instance); err != nil {
+		return err
+	}
 	if purge {
 		purgeDeployArtifacts(engine, boxName, instance)
 	}
