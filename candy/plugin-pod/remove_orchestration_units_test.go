@@ -78,14 +78,15 @@ func TestRemoveUnitFiles_MissingUnitIsNotAnError(t *testing.T) {
 	}
 }
 
-// TestDeployUnitPaths_IncludesQuadletPodAndEverySidecar — the SET is the contract. Driving
+// TestDeployUnitPaths_IncludesQuadletPodHolderAndEverySidecar — the SET is the contract. Driving
 // removeUnitFiles with a caller-supplied list cannot catch a dropped sidecar loop; this can.
-func TestDeployUnitPaths_IncludesQuadletPodAndEverySidecar(t *testing.T) {
-	got := deployUnitPaths("/q", "strata", "sc117", "charly-strata-sc117", []string{"ts", "net"})
+func TestDeployUnitPaths_IncludesQuadletPodHolderAndEverySidecar(t *testing.T) {
+	got := deployUnitPaths("/q", "/s", "strata", "sc117", "charly-strata-sc117", []string{"ts", "net"})
 
 	want := []string{
 		"/q/charly-strata-sc117.container",
 		"/q/charly-strata-sc117.pod",
+		"/s/charly-strata-sc117-lease.service",
 		"/q/charly-strata-sc117-ts.container",
 		"/q/charly-strata-sc117-net.container",
 	}
@@ -99,10 +100,11 @@ func TestDeployUnitPaths_IncludesQuadletPodAndEverySidecar(t *testing.T) {
 	}
 }
 
-// TestDeployUnitPaths_NoSidecarsYieldsTwo — a sidecar-less deploy owns exactly the two units.
-func TestDeployUnitPaths_NoSidecarsYieldsTwo(t *testing.T) {
-	if got := deployUnitPaths("/q", "strata", "sc117", "charly-strata-sc117", nil); len(got) != 2 {
-		t.Errorf("a sidecar-less deploy must yield 2 paths, got %d: %v", len(got), got)
+// TestDeployUnitPaths_NoSidecarsYieldsThree — a sidecar-less deploy owns its quadlet, its pod unit
+// and its holder unit.
+func TestDeployUnitPaths_NoSidecarsYieldsThree(t *testing.T) {
+	if got := deployUnitPaths("/q", "/s", "strata", "sc117", "charly-strata-sc117", nil); len(got) != 3 {
+		t.Errorf("a sidecar-less deploy must yield 3 paths, got %d: %v", len(got), got)
 	}
 }
 

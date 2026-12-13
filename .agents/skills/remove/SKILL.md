@@ -47,7 +47,9 @@ charly remove openclaw -e CLEANUP_MODE=full
 
 1. Runs `pre_remove` lifecycle hooks (if defined in image labels)
 2. Stops the container if still running
-3. Removes the quadlet file (quadlet mode) or container (direct mode)
+3. Removes the deployment's unit files (quadlet mode): the container and pod quadlets, each
+   sidecar's, and the volume lease holder unit `charly config` writes for an `exclusive` volume;
+   `--keep-deploy` keeps them. In direct mode it removes the container
 4. Removes the podman secrets the deploy provisioned (`charly-<image>-*`, required, accepted and
    auto-generated ones) — unless another deployment of the SAME image is still in `charly.yml`,
    because podman secret names are image-scoped (`charly-<image>-<slug>`) and that deployment still

@@ -94,9 +94,18 @@ check-pod:
                     echo 'the unit was not generated' >&2
                     exit 1
                   fi
+                  holder="$HOME/.config/systemd/user/charly-check-pod-remove-child-lease.service"
+                  if [ ! -e "$holder" ]; then
+                    echo 'the volume lease holder unit was not generated' >&2
+                    exit 1
+                  fi
                   ${CHARLY_BIN} remove check-pod-remove-child
                   if systemctl --user list-unit-files | grep -q 'charly-check-pod-remove-child'; then
                     echo 'a unit survived remove' >&2
+                    exit 1
+                  fi
+                  if [ -e "$holder" ]; then
+                    echo 'the volume lease holder unit survived remove' >&2
                     exit 1
                   fi
                   if ${CHARLY_BIN} deploy show check-pod-remove-child 2>&1 | grep -q 'publication:'; then
@@ -113,4 +122,7 @@ check-pod-remove-child:
         disposable: true
         lifecycle: dev
         description: Throwaway deployment of the check-pod image, created and removed by the check-pod bed's remove-leg step; never deployed on its own.
+        mount:
+            # A volume with one writer, so `config` writes the lease holder unit `remove` deletes.
+            private: {path: /var/cache/check-private}
 

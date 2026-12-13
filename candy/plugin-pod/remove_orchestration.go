@@ -400,12 +400,14 @@ func deployEntryDiscardNote(boxName, instance string) string {
 }
 
 // deployUnitPaths is the set of unit files a deployment owns: its quadlet, its pod unit (sidecar mode),
-// and one .container per sidecar. Built here rather than inline so a test can assert the SET, not just
+// one .container per sidecar, and the volume lease holder unit of its container in the systemd user
+// directory. Built here rather than inline so a test can assert the SET, not just
 // what a caller happens to pass on — dropping the sidecar loop would otherwise be invisible.
-func deployUnitPaths(qdir, boxName, instance, podBase string, sidecarNames []string) []string {
+func deployUnitPaths(qdir, svcDir, boxName, instance, podBase string, sidecarNames []string) []string {
 	paths := []string{
 		filepath.Join(qdir, kit.QuadletFilenameInstance(boxName, instance)),
 		filepath.Join(qdir, kit.PodQuadletFilenameInstance(boxName, instance)),
+		filepath.Join(svcDir, deploykit.VolumeLeaseServiceName(kit.ContainerNameInstance(boxName, instance))),
 	}
 	for _, sc := range sidecarNames {
 		paths = append(paths, filepath.Join(qdir, podBase+"-"+sc+".container"))
@@ -541,7 +543,11 @@ func runPodRemove(box, instance string, purge, keepDeploy bool, cliEnv []string,
 		// same deployment back on the SAME published port. Removing the unit while keeping the entry
 		// was the worst of both: `start` then fails with "resolve plan: not configured" and the only
 		// recovery is `charly config`, which allocates a NEW random port (plugin-pod#18).
-		unitPaths := deployUnitPaths(qdir, boxName, instance, podBase, sidecarNames)
+		unitDir, err := kit.SystemdUserDir()
+		if err != nil {
+			return err
+		}
+		unitPaths := deployUnitPaths(qdir, unitDir, boxName, instance, podBase, sidecarNames)
 		if err := removeUnitFiles(keepDeploy, unitPaths, os.Stderr); err != nil {
 			return err
 		}
