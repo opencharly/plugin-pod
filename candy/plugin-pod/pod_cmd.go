@@ -453,6 +453,7 @@ type CpCmd struct {
 // P13-kernel, out of this wave's scope — so the core struct cannot rename/move), so each leaf
 // forwards via its own HostBuild("pod-config-<leaf>") seam.
 type ConfigCmd struct {
+	Fill    ConfigFillCmd    `cmd:"fill" help:"Run the deployment's fill plan in its running container"`
 	Mount   ConfigMountCmd   `cmd:"mount" help:"Mount encrypted volumes"`
 	Passwd  ConfigPasswdCmd  `cmd:"passwd" help:"Change gocryptfs password"`
 	Remove  ConfigRemoveCmd  `cmd:"remove" help:"Disable quadlet service (quadlet file remains)"`
