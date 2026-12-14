@@ -610,10 +610,10 @@ Live-deploy verification: see /charly-check:check (the 11 Testing Standards) and
 
 ## Command pulls
 
-A mount point's `pull:` with a `command` row runs in the deployment, not at `charly config`: the
-command is a tool of the box. `config` writes the deployment's fill plan, and the unit runs
-`ExecStartPost=charly config fill <image>`, so the unit is active only when the rows are done
-(`background: true` rows run in a transient unit of their own). Each row waits for the services its
-`after:` names to be running, is skipped while its guard holds, and runs under the volume's lock.
-All rows of such a mount run there, in order, on every backing. `run_mode=direct` runs the fill
-after the launch; `run_mode=systemd-unit` refuses a `command` pull, its unit cannot run one.
+`charly config fill <image>` runs a deployment's fill plan in its running container: a `pull:`
+`command` is a tool of the box. Each mount's rows run in order under the volume's lock. A command
+row waits for the services its `after:` names to be running and is skipped while its guard holds.
+`background: true` rows run in a transient unit of their own, so the verb returns without them
+unless `--background` asks it to run them itself. The plan is the file
+`<state root>/fill/<container>.json`; a deployment without one is refused by the verb, and removing a
+deployment removes it.
