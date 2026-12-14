@@ -1,7 +1,7 @@
 ---
 name: shell
 description: |-
-  `charly shell`, interactive shells, command execution in containers, workspace mounts, TTY allocation, or port relay.
+  `charly shell`, interactive shells, command execution in containers, workspace mounts, TTY allocation, or reaching a loopback-only service.
 ---
 
 # Shell - Shell & Execution
@@ -83,24 +83,11 @@ charly shell my-app -c "cat /etc/hostname"     # Exec into running container
 charly shell my-app                            # Interactive shell in running container
 ```
 
-## Port Relay
+## Reaching a loopback-only service
 
-The `port_relay` field in charly.yml solves the problem of services that bind only to 127.0.0.1 inside the container (e.g., Chrome 146+ DevTools). Container port mappings only forward to interfaces visible from outside, so a loopback-only service is unreachable from the host.
-
-```yaml
-# In charly.yml:
-port_relay:
-  - 9222
-```
-
-How it works:
-- socat binds to `eth0:<port>` and forwards to `127.0.0.1:<port>`
-- An init system service is auto-generated (via the embedded `init:` vocabulary's `<name>.relay_template`) with priority 1 (starts before other services)
-- The socat candy is automatically added as a dependency
-
-This makes loopback-only services accessible through normal podman/docker port mappings and `tailscale serve`.
-
-Source: `sdk/deploykit/routes.go` (`GenerateTraefikRoutes` / `EmitTraefikRouteStage`, relocated from `charly/generate.go` in #67), `sdk/deploykit/init.go` (`InitRenderRelayTemplate`, the relay-template renderer).
+A service that listens only on `127.0.0.1` inside the container is unreachable through a published
+port. Its candy requires `opencharly/layer-socat` and declares a service whose `exec` is
+`/usr/local/bin/relay-wrapper <port>`, one service per port. See `/charly-infrastructure:socat`.
 
 ## Device Auto-Detection
 
@@ -217,6 +204,6 @@ Use `charly cmd` for quick operations on running services. Use `charly shell -c`
 
 ## When to Use This Skill
 
-**MUST be invoked** when the task involves charly shell command, interactive shells, command execution in containers, workspace mounts, TTY allocation, or port relay. Invoke this skill BEFORE reading source code or launching Explore agents.
+**MUST be invoked** when the task involves charly shell command, interactive shells, command execution in containers, workspace mounts, TTY allocation, or reaching a loopback-only service. Invoke this skill BEFORE reading source code or launching Explore agents.
 
 **Workflow position:** Any time. Interactive access to running or stopped containers.
