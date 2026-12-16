@@ -159,8 +159,8 @@ func removeVolumes(engine, boxName, instance string) {
 var dropOverlayImagesByRef = kit.RemoveImagesByReference
 
 // releaseRemovedDeployment lets go of what only a configured deployment holds: its mounted
-// encrypted plaintext, so none of it stays readable (the cipher stays; a later config mounts it
-// again), and its fill plan.
+// encrypted plaintext, so none of it stays readable while the inner volume node's storage is
+// removed (removeInnerVolumeStorage, D-VOL-5), and its fill plan.
 func releaseRemovedDeployment(boxName, instance string) error {
 	name := kit.ContainerNameInstance(boxName, instance)
 	if err := pluginEncUnmount(boxName, instance, ""); err != nil {
@@ -171,6 +171,74 @@ func releaseRemovedDeployment(boxName, instance string) error {
 		return fmt.Errorf("resolve the state root: %w", err)
 	}
 	return deploykit.WriteMountFillPlan(stateDir, name, spec.MountFillPlan{})
+}
+
+// removeInnerVolumeStorage deletes the storage of the removed deployment's inner volume nodes
+// (D-VOL-5): every mount of its effective `mount:` map that names no top-level volume node and
+// carries no external host path. The effective map is the merged project and per-host tree
+// loadEncDeployConfig reads, so the covered default entries (D-DEF-6) are included. The realized
+// name and its storage are the one D-VOL-3 mapping (RealizedVolumeName, VolumeStorageForHost).
+// A named top-level volume node and an external bind path stay: their lifecycle is their own.
+func removeInnerVolumeStorage(engine, boxName, instance string) error {
+	dc, err := loadEncDeployConfig(boxName, instance)
+	if err != nil {
+		return fmt.Errorf("resolving the volume nodes of %s: %w", kit.ContainerNameInstance(boxName, instance), err)
+	}
+	node, ok := dc.Lookup(boxName, instance)
+	if !ok || len(node.Mount) == 0 {
+		return nil
+	}
+	identity := deploykit.DeploymentVolumeIdentity(boxName, instance)
+	keys := make([]string, 0, len(node.Mount))
+	for key := range node.Mount {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		mount := node.Mount[key]
+		if mount.Name != nil || mount.Host != "" {
+			continue
+		}
+		realName, err := deploykit.RealizedVolumeName(identity, key, mount)
+		if err != nil {
+			return err
+		}
+		storage, err := deploykit.VolumeStorageForHost(realName)
+		if err != nil {
+			return err
+		}
+		if mount.Type == deploykit.VolumeBackingNamed {
+			if err := removeEngineVolumeIfPresent(engine, storage.EngineVolume); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := os.RemoveAll(storage.DataDir); err != nil {
+			return fmt.Errorf("removing the storage of volume %q (%s): %w", realName, storage.DataDir, err)
+		}
+		fmt.Fprintf(os.Stderr, "Removed volume storage %s\n", storage.DataDir)
+		if mount.Type == deploykit.VolumeBackingEncrypted {
+			if err := os.RemoveAll(storage.EncryptedPlainDir); err != nil {
+				return fmt.Errorf("removing the plaintext of volume %q (%s): %w", realName, storage.EncryptedPlainDir, err)
+			}
+		}
+	}
+	return nil
+}
+
+// removeEngineVolumeIfPresent removes one engine volume; an absent one is already the wanted
+// state. Any other failure is returned so the removal never silently leaves an inner node behind.
+// A package var so a unit test can observe the call without a live engine.
+var removeEngineVolumeIfPresent = func(engine, name string) error {
+	out, err := exec.Command(engine, "volume", "rm", name).CombinedOutput()
+	if err == nil {
+		fmt.Fprintf(os.Stderr, "Removed volume %s\n", name)
+		return nil
+	}
+	if strings.Contains(string(out), "no such volume") {
+		return nil
+	}
+	return fmt.Errorf("removing volume %s: %v: %s", name, err, strings.TrimSpace(string(out)))
 }
 
 // purgeDeployArtifacts removes everything `charly remove --purge` owns for a deploy: its named
@@ -618,6 +686,11 @@ func runPodRemove(box, instance string, purge, keepDeploy bool, cliEnv []string,
 		if err := releaseRemovedDeployment(boxName, instance); err != nil {
 			return err
 		}
+		if !keepDeploy {
+			if err := removeInnerVolumeStorage(engine, boxName, instance); err != nil {
+				return err
+			}
+		}
 		if purge {
 			purgeDeployArtifacts(engine, boxName, instance)
 		}
@@ -641,6 +714,11 @@ func runPodRemove(box, instance string, purge, keepDeploy bool, cliEnv []string,
 
 	if err := releaseRemovedDeployment(boxName, instance); err != nil {
 		return err
+	}
+	if !keepDeploy {
+		if err := removeInnerVolumeStorage(engine, boxName, instance); err != nil {
+			return err
+		}
 	}
 	if purge {
 		purgeDeployArtifacts(engine, boxName, instance)

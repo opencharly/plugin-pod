@@ -112,8 +112,9 @@ check-pod:
                     echo 'the deploy overrides survived remove' >&2
                     exit 1
                   fi
+                  rm -rf /var/tmp/charly-check-pod-remove-store
                 in_container: false
-            - check: "`charly remove` unmounts the removed deployment's encrypted volume, so none of its plaintext stays readable"
+            - check: "`charly remove` unmounts the removed deployment's encrypted volume and deletes its inner node's cipher and plaintext directories (D-VOL-5), so none of it stays readable"
               id: remove-unmounts-encrypted
               context:
                 - runtime
@@ -125,11 +126,41 @@ check-pod:
                   export CHARLY_CONFIG_HOME="$cfg" CHARLY_DATA_HOME="$cfg/data"
                   ${CHARLY_BIN} settings set secret_backend config
                   plain="$XDG_RUNTIME_DIR/charly/volume/check-pod-remove-encrypted--vault"
+                  cipher="$CHARLY_DATA_HOME/volume/check-pod-remove-encrypted--vault"
                   ${CHARLY_BIN} config check-pod-remove-encrypted --password auto --keep-mounted
                   mountpoint "$plain"
+                  test -d "$cipher"
                   ${CHARLY_BIN} remove check-pod-remove-encrypted
                   if mountpoint -q "$plain"; then echo 'the plaintext survived remove' >&2; exit 1; fi
-                  rmdir "$plain"
+                  if [ -e "$plain" ]; then echo 'the plaintext directory survived remove' >&2; exit 1; fi
+                  if [ -e "$cipher" ]; then echo 'the cipher directory survived remove' >&2; exit 1; fi
+                in_container: false
+            - check: "`charly remove` deletes the storage of the removed deployment's inner volume nodes — the bind directory and the engine volume — and keeps a named volume node's host path (D-VOL-5)"
+              id: remove-deletes-inner-volume-storage
+              context:
+                - runtime
+              command:
+                command: |
+                  set -eu
+                  mkdir -p .check && cfg=$(mktemp -d "$PWD/.check/vol-cfg.XXXXXX")
+                  export CHARLY_CONFIG_HOME="$cfg" CHARLY_DATA_HOME="$cfg/data"
+                  bind="$CHARLY_DATA_HOME/volume/check-pod-remove-child--private"
+                  engine=charly-check-pod-remove-child--vol
+                  external=/var/tmp/charly-check-pod-remove-store
+                  rm -rf "$external"
+                  if [ -e "$bind" ]; then rm -rf "$bind"; fi
+                  podman volume rm "$engine" >/dev/null 2>&1 || true
+                  podman volume create "$engine" >/dev/null
+                  ${CHARLY_BIN} deploy add check-pod-remove-child
+                  ${CHARLY_BIN} config check-pod-remove-child
+                  test -d "$bind"
+                  touch "$bind/marker"
+                  touch "$external/marker"
+                  ${CHARLY_BIN} remove check-pod-remove-child
+                  if [ -e "$bind" ]; then echo 'the inner bind volume survived remove' >&2; exit 1; fi
+                  if podman volume exists "$engine"; then echo 'the inner engine volume survived remove' >&2; exit 1; fi
+                  if [ ! -e "$external/marker" ]; then echo 'a named volume node host path was removed' >&2; exit 1; fi
+                  rm -rf "$external"
                 in_container: false
 
 # The deployment the remove leg with an encrypted volume creates and removes.
@@ -153,4 +184,14 @@ check-pod-remove-child:
         mount:
             # A volume with one writer, so `config` writes the lease holder unit `remove` deletes.
             private: {path: /var/cache/check-private}
+            # An engine-backed inner node, whose storage is the engine volume charly-<realized name>.
+            vol: {path: /var/cache/check-vol, type: volume}
+            # A mount of a top-level volume node: its storage stays when the deployment is removed.
+            store: {path: /var/cache/check-store, name: check-pod-remove-store}
+
+# The top-level volume node check-pod-remove-child's `store` mount names; its host path is the
+# lifecycle's own and `remove` leaves it.
+check-pod-remove-store:
+    volume:
+        host: /var/tmp/charly-check-pod-remove-store
 
