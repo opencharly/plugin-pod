@@ -60,10 +60,12 @@ charly remove openclaw -e CLEANUP_MODE=full
 5. Unmounts the deployment's encrypted volumes, so none of its plaintext stays readable, and
    deletes the storage of the deployment's inner volume nodes (D-VOL-5): every mount of its
    effective `mount:` map that names no top-level volume node, by its realized name (D-VOL-3) —
-   the bind directory at its `host:` path when one is set, otherwise
-   `$CHARLY_DATA_HOME/volume/<realized name>`, the encrypted cipher and plaintext directories,
-   or the engine volume `charly-<realized name>`. A mount naming a top-level volume node stays
-   (an `external` one is never removed); `--keep-deploy` keeps the inner storage too
+   a bind directory at its `host:` path when one is set, otherwise
+   `$CHARLY_DATA_HOME/volume/<realized name>`; an encrypted inner node's cipher at its `host:`
+   path or `$CHARLY_DATA_HOME/volume/<realized name>` and its plaintext at
+   `$CHARLY_RUNTIME_DIR/volume/<realized name>`; or the engine volume `charly-<realized name>`.
+   A mount naming a top-level volume node stays (an `external` one is never removed);
+   `--keep-deploy` keeps the inner storage too
 6. Removes the charly.yml entry (unless `--keep-deploy`)
 7. With `--purge`: removes named volumes (`charly-<image>-<name>`)
 
