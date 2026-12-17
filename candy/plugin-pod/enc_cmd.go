@@ -233,12 +233,12 @@ var loadPodDeployConfig = func() (*deploykit.DeployConfig, error) {
 	return loaderkit.LoadHostDeployConfigViaExecutor(cmdCtx, cmdExec)
 }
 
-// loadEncDeployConfig is the encrypted-volume commands' read: the merged project and per-host
-// deploy tree, because a deployment's `mount:` map is authored in the project and the per-host
-// record alone names none of its encrypted mounts. The unit's ExecStartPre carries the project
-// directory (deploykit.UnitCharlyEnv), so `charly config mount` at boot resolves the same
-// deployment the deploy that wrote the unit did. A package var for the same test reason as
-// loadPodDeployConfig.
+// loadEncDeployConfig is the merged project and per-host deploy tree read: a deployment's `mount:`
+// map is authored in the project and the per-host record alone names none of its encrypted mounts
+// (the encrypted-volume commands) or its inner volume nodes (the remove path). The unit's
+// ExecStartPre carries the project directory (deploykit.UnitCharlyEnv), so `charly config mount`
+// at boot resolves the same deployment the deploy that wrote the unit did. A package var for the
+// same test reason as loadPodDeployConfig.
 var loadEncDeployConfig = func(boxName, instance string) (*deploykit.DeployConfig, error) {
 	var pre spec.DeployPluginsConnectReply
 	if err := hostPodSeamReply("deploy-plugins-connect", spec.DeployPluginsConnectRequest{Path: spec.DeployKey(boxName, instance)}, &pre); err != nil {

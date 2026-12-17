@@ -113,7 +113,7 @@ check-pod:
                     exit 1
                   fi
                 in_container: false
-            - check: "`charly remove` unmounts the removed deployment's encrypted volume, so none of its plaintext stays readable"
+            - check: "`charly remove` unmounts the removed deployment's encrypted volumes and deletes their inner nodes' cipher and plaintext directories, including a custom-host encrypted node's storage (D-VOL-5), so none of it stays readable"
               id: remove-unmounts-encrypted
               context:
                 - runtime
@@ -125,11 +125,52 @@ check-pod:
                   export CHARLY_CONFIG_HOME="$cfg" CHARLY_DATA_HOME="$cfg/data"
                   ${CHARLY_BIN} settings set secret_backend config
                   plain="$XDG_RUNTIME_DIR/charly/volume/check-pod-remove-encrypted--vault"
+                  plain_host="$XDG_RUNTIME_DIR/charly/volume/check-pod-remove-encrypted--vault-host"
+                  cipher="$CHARLY_DATA_HOME/volume/check-pod-remove-encrypted--vault"
+                  cipher_host_default="$CHARLY_DATA_HOME/volume/check-pod-remove-encrypted--vault-host"
+                  cipher_host="$CHARLY_DATA_HOME/vault-host"
+                  mkdir -p "$cipher_host"
+                  touch "$cipher_host/host-marker"
                   ${CHARLY_BIN} config check-pod-remove-encrypted --password auto --keep-mounted
                   mountpoint "$plain"
+                  mountpoint "$plain_host"
+                  test -d "$cipher"
+                  test -d "$cipher_host_default"
                   ${CHARLY_BIN} remove check-pod-remove-encrypted
                   if mountpoint -q "$plain"; then echo 'the plaintext survived remove' >&2; exit 1; fi
-                  rmdir "$plain"
+                  if mountpoint -q "$plain_host"; then echo 'the custom-host plaintext survived remove' >&2; exit 1; fi
+                  if [ -e "$plain" ] || [ -e "$plain_host" ]; then echo 'a plaintext directory survived remove' >&2; exit 1; fi
+                  if [ -e "$cipher" ] || [ -e "$cipher_host_default" ] || [ -e "$cipher_host" ]; then echo 'a cipher directory survived remove' >&2; exit 1; fi
+                in_container: false
+            - check: "`charly remove` deletes the storage of the removed deployment's inner volume nodes — the bind directory, the custom-host directory and the engine volume — and keeps a named volume node's storage (D-VOL-5)"
+              id: remove-deletes-inner-volume-storage
+              context:
+                - runtime
+              command:
+                command: |
+                  set -eu
+                  mkdir -p .check && cfg=$(mktemp -d "$PWD/.check/vol-cfg.XXXXXX")
+                  export CHARLY_CONFIG_HOME="$cfg" CHARLY_DATA_HOME="$cfg/data"
+                  bind="$CHARLY_DATA_HOME/volume/check-pod-remove-child--private"
+                  engine=charly-check-pod-remove-child--vol
+                  hosted="$CHARLY_DATA_HOME/hosted"
+                  named="$CHARLY_DATA_HOME/volume/check-pod-remove-store"
+                  if [ -e "$bind" ]; then rm -rf "$bind"; fi
+                  podman volume rm "$engine" >/dev/null 2>&1 || true
+                  podman volume create "$engine" >/dev/null
+                  ${CHARLY_BIN} deploy add check-pod-remove-child
+                  ${CHARLY_BIN} config check-pod-remove-child
+                  test -d "$bind"
+                  touch "$bind/marker"
+                  test -d "$hosted"
+                  touch "$hosted/marker"
+                  test -d "$named"
+                  touch "$named/marker"
+                  ${CHARLY_BIN} remove check-pod-remove-child
+                  if [ -e "$bind" ]; then echo 'the inner bind volume survived remove' >&2; exit 1; fi
+                  if [ -e "$hosted" ]; then echo 'the inner custom-host volume survived remove' >&2; exit 1; fi
+                  if podman volume exists "$engine"; then echo 'the inner engine volume survived remove' >&2; exit 1; fi
+                  if [ ! -e "$named/marker" ]; then echo 'a named volume node storage was removed' >&2; exit 1; fi
                 in_container: false
 
 # The deployment the remove leg with an encrypted volume creates and removes.
@@ -141,6 +182,7 @@ check-pod-remove-encrypted:
         description: Throwaway deployment with an encrypted volume, created and removed by the check-pod bed.
         mount:
             vault: {path: /var/cache/check-vault, type: encrypted}
+            vault-host: {path: /var/cache/check-vault-host, type: encrypted, host: "$CHARLY_DATA_HOME/vault-host"}
 
 # check-pod-remove-child — the throwaway second deployment the check-pod bed's remove leg
 # creates and destroys, so `charly remove` runs end to end on a disposable target.
@@ -153,4 +195,16 @@ check-pod-remove-child:
         mount:
             # A volume with one writer, so `config` writes the lease holder unit `remove` deletes.
             private: {path: /var/cache/check-private}
+            # An engine-backed inner node, whose storage is the engine volume charly-<realized name>.
+            vol: {path: /var/cache/check-vol, type: volume}
+            # A mount of a top-level volume node: its storage stays when the deployment is removed.
+            store: {path: /var/cache/check-store, name: check-pod-remove-store}
+            # A custom-host implicit inner node: its storage is the expanded host path, removed with it.
+            hosted: {path: /var/cache/check-hosted, host: "$CHARLY_DATA_HOME/hosted"}
+
+# The top-level volume node check-pod-remove-child's `store` mount names: it has its own
+# lifecycle, so the deployment's removal leaves its storage.
+check-pod-remove-store:
+    volume:
+        description: a named volume node that check-pod-remove-child mounts, left by the deployment's removal
 

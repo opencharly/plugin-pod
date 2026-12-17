@@ -159,8 +159,8 @@ func removeVolumes(engine, boxName, instance string) {
 var dropOverlayImagesByRef = kit.RemoveImagesByReference
 
 // releaseRemovedDeployment lets go of what only a configured deployment holds: its mounted
-// encrypted plaintext, so none of it stays readable (the cipher stays; a later config mounts it
-// again), and its fill plan.
+// encrypted plaintext, so none of it stays readable while the inner volume node's storage is
+// removed (removeInnerVolumeStorage, D-VOL-5), and its fill plan.
 func releaseRemovedDeployment(boxName, instance string) error {
 	name := kit.ContainerNameInstance(boxName, instance)
 	if err := pluginEncUnmount(boxName, instance, ""); err != nil {
@@ -171,6 +171,108 @@ func releaseRemovedDeployment(boxName, instance string) error {
 		return fmt.Errorf("resolve the state root: %w", err)
 	}
 	return deploykit.WriteMountFillPlan(stateDir, name, spec.MountFillPlan{})
+}
+
+// removeInnerVolumeStorage deletes the storage of the removed deployment's inner volume nodes
+// (D-VOL-5): every mount of its effective `mount:` map that names no top-level volume node. The
+// effective map is the merged project and per-host tree loadEncDeployConfig reads, so the covered
+// default entries (D-DEF-6) are included. The realized name and its storage are the one D-VOL-3
+// mapping (RealizedVolumeName, VolumeStorageForHost); a mount's `host:` is where its implicit
+// inner node is stored on this host (D-VOL-2) — the bind directory, or the encrypted store's
+// cipher beside the runtime plaintext (§17.8) — so that directory is removed instead of the
+// default paths. A mount naming a top-level volume node is skipped: the node has its own
+// lifecycle, and an `external` one is never removed (D-VOL-5).
+func removeInnerVolumeStorage(engine, boxName, instance string) error {
+	dc, err := loadEncDeployConfig(boxName, instance)
+	if err != nil {
+		return fmt.Errorf("resolving the volume nodes of %s: %w", kit.ContainerNameInstance(boxName, instance), err)
+	}
+	node, ok := dc.Lookup(boxName, instance)
+	if !ok || len(node.Mount) == 0 {
+		return nil
+	}
+	identity := deploykit.DeploymentVolumeIdentity(boxName, instance)
+	keys := make([]string, 0, len(node.Mount))
+	for key := range node.Mount {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		mount := node.Mount[key]
+		if mount.Name != nil {
+			continue
+		}
+		realName, err := deploykit.RealizedVolumeName(identity, key, mount)
+		if err != nil {
+			return err
+		}
+		backing := mount.Type
+		if backing == "" {
+			backing = deploykit.DefaultVolumeBacking
+		}
+		if (backing == deploykit.VolumeBackingBind || backing == deploykit.VolumeBackingEncrypted) && mount.Host != "" {
+			hostPath := kit.ExpandHostHome(string(mount.Host))
+			if !filepath.IsAbs(hostPath) {
+				return fmt.Errorf("removing volume %q: the host path %q is not absolute after expansion", realName, mount.Host)
+			}
+			if err := os.RemoveAll(hostPath); err != nil {
+				return fmt.Errorf("removing the storage of volume %q (%s): %w", realName, hostPath, err)
+			}
+			fmt.Fprintf(os.Stderr, "Removed volume storage %s\n", hostPath)
+			if backing == deploykit.VolumeBackingBind {
+				continue
+			}
+			// An encrypted inner node's cipher sits at `host`, with the plaintext at the runtime
+			// path (§17.8); the default data directory is removed too in case a cipher was written
+			// there. Both are the encrypted store's own directories (D-VOL-3).
+			storage, err := deploykit.VolumeStorageForHost(realName)
+			if err != nil {
+				return err
+			}
+			if err := os.RemoveAll(storage.DataDir); err != nil {
+				return fmt.Errorf("removing the storage of volume %q (%s): %w", realName, storage.DataDir, err)
+			}
+			if err := os.RemoveAll(storage.EncryptedPlainDir); err != nil {
+				return fmt.Errorf("removing the plaintext of volume %q (%s): %w", realName, storage.EncryptedPlainDir, err)
+			}
+			continue
+		}
+		storage, err := deploykit.VolumeStorageForHost(realName)
+		if err != nil {
+			return err
+		}
+		if backing == deploykit.VolumeBackingNamed {
+			if err := removeEngineVolumeIfPresent(engine, storage.EngineVolume); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := os.RemoveAll(storage.DataDir); err != nil {
+			return fmt.Errorf("removing the storage of volume %q (%s): %w", realName, storage.DataDir, err)
+		}
+		fmt.Fprintf(os.Stderr, "Removed volume storage %s\n", storage.DataDir)
+		if backing == deploykit.VolumeBackingEncrypted {
+			if err := os.RemoveAll(storage.EncryptedPlainDir); err != nil {
+				return fmt.Errorf("removing the plaintext of volume %q (%s): %w", realName, storage.EncryptedPlainDir, err)
+			}
+		}
+	}
+	return nil
+}
+
+// removeEngineVolumeIfPresent removes one engine volume; an absent one is already the wanted
+// state. Any other failure is returned so the removal never silently leaves an inner node behind.
+// A package var so a unit test can observe the call without a live engine.
+var removeEngineVolumeIfPresent = func(engine, name string) error {
+	out, err := exec.Command(engine, "volume", "rm", name).CombinedOutput()
+	if err == nil {
+		fmt.Fprintf(os.Stderr, "Removed volume %s\n", name)
+		return nil
+	}
+	if strings.Contains(string(out), "no such volume") {
+		return nil
+	}
+	return fmt.Errorf("removing volume %s: %v: %s", name, err, strings.TrimSpace(string(out)))
 }
 
 // purgeDeployArtifacts removes everything `charly remove --purge` owns for a deploy: its named
@@ -618,6 +720,11 @@ func runPodRemove(box, instance string, purge, keepDeploy bool, cliEnv []string,
 		if err := releaseRemovedDeployment(boxName, instance); err != nil {
 			return err
 		}
+		if !keepDeploy {
+			if err := removeInnerVolumeStorage(engine, boxName, instance); err != nil {
+				return err
+			}
+		}
 		if purge {
 			purgeDeployArtifacts(engine, boxName, instance)
 		}
@@ -641,6 +748,11 @@ func runPodRemove(box, instance string, purge, keepDeploy bool, cliEnv []string,
 
 	if err := releaseRemovedDeployment(boxName, instance); err != nil {
 		return err
+	}
+	if !keepDeploy {
+		if err := removeInnerVolumeStorage(engine, boxName, instance); err != nil {
+			return err
+		}
 	}
 	if purge {
 		purgeDeployArtifacts(engine, boxName, instance)
