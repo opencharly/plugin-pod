@@ -134,7 +134,7 @@ check-pod:
                   if [ -e "$plain" ]; then echo 'the plaintext directory survived remove' >&2; exit 1; fi
                   if [ -e "$cipher" ]; then echo 'the cipher directory survived remove' >&2; exit 1; fi
                 in_container: false
-            - check: "`charly remove` deletes the storage of the removed deployment's inner volume nodes — the bind directory and the engine volume — and keeps a named volume node's storage (D-VOL-5)"
+            - check: "`charly remove` deletes the storage of the removed deployment's inner volume nodes — the bind directory, the custom-host directory and the engine volume — and keeps a named volume node's storage (D-VOL-5)"
               id: remove-deletes-inner-volume-storage
               context:
                 - runtime
@@ -145,6 +145,7 @@ check-pod:
                   export CHARLY_CONFIG_HOME="$cfg" CHARLY_DATA_HOME="$cfg/data"
                   bind="$CHARLY_DATA_HOME/volume/check-pod-remove-child--private"
                   engine=charly-check-pod-remove-child--vol
+                  hosted="$CHARLY_DATA_HOME/hosted"
                   named="$CHARLY_DATA_HOME/volume/check-pod-remove-store"
                   if [ -e "$bind" ]; then rm -rf "$bind"; fi
                   podman volume rm "$engine" >/dev/null 2>&1 || true
@@ -153,10 +154,13 @@ check-pod:
                   ${CHARLY_BIN} config check-pod-remove-child
                   test -d "$bind"
                   touch "$bind/marker"
+                  test -d "$hosted"
+                  touch "$hosted/marker"
                   test -d "$named"
                   touch "$named/marker"
                   ${CHARLY_BIN} remove check-pod-remove-child
                   if [ -e "$bind" ]; then echo 'the inner bind volume survived remove' >&2; exit 1; fi
+                  if [ -e "$hosted" ]; then echo 'the inner custom-host volume survived remove' >&2; exit 1; fi
                   if podman volume exists "$engine"; then echo 'the inner engine volume survived remove' >&2; exit 1; fi
                   if [ ! -e "$named/marker" ]; then echo 'a named volume node storage was removed' >&2; exit 1; fi
                 in_container: false
@@ -186,6 +190,8 @@ check-pod-remove-child:
             vol: {path: /var/cache/check-vol, type: volume}
             # A mount of a top-level volume node: its storage stays when the deployment is removed.
             store: {path: /var/cache/check-store, name: check-pod-remove-store}
+            # A custom-host implicit inner node: its storage is the expanded host path, removed with it.
+            hosted: {path: /var/cache/check-hosted, host: "$CHARLY_DATA_HOME/hosted"}
 
 # The top-level volume node check-pod-remove-child's `store` mount names: it has its own
 # lifecycle, so the deployment's removal leaves its storage.

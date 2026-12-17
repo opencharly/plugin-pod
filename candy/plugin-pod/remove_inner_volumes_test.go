@@ -12,23 +12,21 @@ import (
 )
 
 // TestRemoveInnerVolumeStorage_DeletesOnlyInnerNodes pins D-VOL-5 through the D-VOL-3 mapping:
-// the deployment's bind, encrypted and engine-backed inner nodes lose their storage; a named
-// top-level volume node and an external bind path stay.
+// the deployment's bind, custom-host, encrypted and engine-backed inner nodes lose their storage;
+// a named top-level volume node stays.
 func TestRemoveInnerVolumeStorage_DeletesOnlyInnerNodes(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CHARLY_DATA_HOME", filepath.Join(root, "data"))
 	t.Setenv("CHARLY_RUNTIME_DIR", filepath.Join(root, "run"))
-	external := filepath.Join(root, "external")
-	if err := os.MkdirAll(external, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	hostDir := filepath.Join(root, "hosted")
 	dc := &deploykit.DeployConfig{Deploy: map[string]deploykit.DeployNode{
 		"app": {Mount: map[string]spec.Mount{
-			"data":  {},
-			"vault": {Type: deploykit.VolumeBackingEncrypted},
-			"cache": {Type: deploykit.VolumeBackingNamed},
-			"store": {Name: "shared-store"},
-			"ext":   {Host: spec.HostPath(external)},
+			"data":        {},
+			"vault":       {Type: deploykit.VolumeBackingEncrypted},
+			"cache":       {Type: deploykit.VolumeBackingNamed},
+			"store":       {Name: "shared-store"},
+			"hosted":      {Host: spec.HostPath(hostDir)},
+			"hostedToken": {Host: "$CHARLY_DATA_HOME/hosted-token"},
 		}},
 	}}
 	swapLoadEncDeployConfig(t, dc)
@@ -37,7 +35,8 @@ func TestRemoveInnerVolumeStorage_DeletesOnlyInnerNodes(t *testing.T) {
 	vaultCipher := filepath.Join(root, "data", "volume", "app--vault")
 	vaultPlain := filepath.Join(root, "run", "volume", "app--vault")
 	namedDir := filepath.Join(root, "data", "volume", "shared-store")
-	for _, dir := range []string{bindDir, vaultCipher, vaultPlain, namedDir, external} {
+	tokenDir := filepath.Join(root, "data", "hosted-token")
+	for _, dir := range []string{bindDir, vaultCipher, vaultPlain, namedDir, hostDir, tokenDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -57,15 +56,13 @@ func TestRemoveInnerVolumeStorage_DeletesOnlyInnerNodes(t *testing.T) {
 	if err := removeInnerVolumeStorage("podman-test", "app", ""); err != nil {
 		t.Fatalf("removeInnerVolumeStorage: %v", err)
 	}
-	for _, gone := range []string{bindDir, vaultCipher, vaultPlain} {
+	for _, gone := range []string{bindDir, vaultCipher, vaultPlain, hostDir, tokenDir} {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {
 			t.Errorf("inner volume storage %s survived removal (err=%v)", gone, err)
 		}
 	}
-	for _, kept := range []string{namedDir, external} {
-		if _, err := os.Stat(filepath.Join(kept, "marker")); err != nil {
-			t.Errorf("storage %s of a named or external volume was removed: %v", kept, err)
-		}
+	if _, err := os.Stat(filepath.Join(namedDir, "marker")); err != nil {
+		t.Errorf("storage %s of a named volume node was removed: %v", namedDir, err)
 	}
 	if want := []string{"podman-test:charly-app--cache"}; !reflect.DeepEqual(removed, want) {
 		t.Errorf("engine volume removals = %v, want %v", removed, want)

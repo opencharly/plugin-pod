@@ -174,11 +174,13 @@ func releaseRemovedDeployment(boxName, instance string) error {
 }
 
 // removeInnerVolumeStorage deletes the storage of the removed deployment's inner volume nodes
-// (D-VOL-5): every mount of its effective `mount:` map that names no top-level volume node and
-// carries no external host path. The effective map is the merged project and per-host tree
-// loadEncDeployConfig reads, so the covered default entries (D-DEF-6) are included. The realized
-// name and its storage are the one D-VOL-3 mapping (RealizedVolumeName, VolumeStorageForHost).
-// A named top-level volume node and an external bind path stay: their lifecycle is their own.
+// (D-VOL-5): every mount of its effective `mount:` map that names no top-level volume node. The
+// effective map is the merged project and per-host tree loadEncDeployConfig reads, so the covered
+// default entries (D-DEF-6) are included. The realized name and its storage are the one D-VOL-3
+// mapping (RealizedVolumeName, VolumeStorageForHost); a mount's `host:` is where its implicit
+// inner node is stored on this host (D-VOL-2), so that directory is removed instead of the
+// default paths. A mount naming a top-level volume node is skipped: the node has its own
+// lifecycle, and an `external` one is never removed (D-VOL-5).
 func removeInnerVolumeStorage(engine, boxName, instance string) error {
 	dc, err := loadEncDeployConfig(boxName, instance)
 	if err != nil {
@@ -196,18 +198,33 @@ func removeInnerVolumeStorage(engine, boxName, instance string) error {
 	sort.Strings(keys)
 	for _, key := range keys {
 		mount := node.Mount[key]
-		if mount.Name != nil || mount.Host != "" {
+		if mount.Name != nil {
 			continue
 		}
 		realName, err := deploykit.RealizedVolumeName(identity, key, mount)
 		if err != nil {
 			return err
 		}
+		backing := mount.Type
+		if backing == "" {
+			backing = deploykit.DefaultVolumeBacking
+		}
+		if backing == deploykit.VolumeBackingBind && mount.Host != "" {
+			hostPath := kit.ExpandHostHome(string(mount.Host))
+			if !filepath.IsAbs(hostPath) {
+				return fmt.Errorf("removing volume %q: the host path %q is not absolute after expansion", realName, mount.Host)
+			}
+			if err := os.RemoveAll(hostPath); err != nil {
+				return fmt.Errorf("removing the storage of volume %q (%s): %w", realName, hostPath, err)
+			}
+			fmt.Fprintf(os.Stderr, "Removed volume storage %s\n", hostPath)
+			continue
+		}
 		storage, err := deploykit.VolumeStorageForHost(realName)
 		if err != nil {
 			return err
 		}
-		if mount.Type == deploykit.VolumeBackingNamed {
+		if backing == deploykit.VolumeBackingNamed {
 			if err := removeEngineVolumeIfPresent(engine, storage.EngineVolume); err != nil {
 				return err
 			}
@@ -217,7 +234,7 @@ func removeInnerVolumeStorage(engine, boxName, instance string) error {
 			return fmt.Errorf("removing the storage of volume %q (%s): %w", realName, storage.DataDir, err)
 		}
 		fmt.Fprintf(os.Stderr, "Removed volume storage %s\n", storage.DataDir)
-		if mount.Type == deploykit.VolumeBackingEncrypted {
+		if backing == deploykit.VolumeBackingEncrypted {
 			if err := os.RemoveAll(storage.EncryptedPlainDir); err != nil {
 				return fmt.Errorf("removing the plaintext of volume %q (%s): %w", realName, storage.EncryptedPlainDir, err)
 			}
