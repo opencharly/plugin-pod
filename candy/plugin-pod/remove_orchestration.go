@@ -178,7 +178,8 @@ func releaseRemovedDeployment(boxName, instance string) error {
 // effective map is the merged project and per-host tree loadEncDeployConfig reads, so the covered
 // default entries (D-DEF-6) are included. The realized name and its storage are the one D-VOL-3
 // mapping (RealizedVolumeName, VolumeStorageForHost); a mount's `host:` is where its implicit
-// inner node is stored on this host (D-VOL-2), so that directory is removed instead of the
+// inner node is stored on this host (D-VOL-2) — the bind directory, or the encrypted store's
+// cipher beside the runtime plaintext (§17.8) — so that directory is removed instead of the
 // default paths. A mount naming a top-level volume node is skipped: the node has its own
 // lifecycle, and an `external` one is never removed (D-VOL-5).
 func removeInnerVolumeStorage(engine, boxName, instance string) error {
@@ -209,7 +210,7 @@ func removeInnerVolumeStorage(engine, boxName, instance string) error {
 		if backing == "" {
 			backing = deploykit.DefaultVolumeBacking
 		}
-		if backing == deploykit.VolumeBackingBind && mount.Host != "" {
+		if (backing == deploykit.VolumeBackingBind || backing == deploykit.VolumeBackingEncrypted) && mount.Host != "" {
 			hostPath := kit.ExpandHostHome(string(mount.Host))
 			if !filepath.IsAbs(hostPath) {
 				return fmt.Errorf("removing volume %q: the host path %q is not absolute after expansion", realName, mount.Host)
@@ -218,6 +219,22 @@ func removeInnerVolumeStorage(engine, boxName, instance string) error {
 				return fmt.Errorf("removing the storage of volume %q (%s): %w", realName, hostPath, err)
 			}
 			fmt.Fprintf(os.Stderr, "Removed volume storage %s\n", hostPath)
+			if backing == deploykit.VolumeBackingBind {
+				continue
+			}
+			// An encrypted inner node's cipher sits at `host`, with the plaintext at the runtime
+			// path (§17.8); the default data directory is removed too in case a cipher was written
+			// there. Both are the encrypted store's own directories (D-VOL-3).
+			storage, err := deploykit.VolumeStorageForHost(realName)
+			if err != nil {
+				return err
+			}
+			if err := os.RemoveAll(storage.DataDir); err != nil {
+				return fmt.Errorf("removing the storage of volume %q (%s): %w", realName, storage.DataDir, err)
+			}
+			if err := os.RemoveAll(storage.EncryptedPlainDir); err != nil {
+				return fmt.Errorf("removing the plaintext of volume %q (%s): %w", realName, storage.EncryptedPlainDir, err)
+			}
 			continue
 		}
 		storage, err := deploykit.VolumeStorageForHost(realName)
