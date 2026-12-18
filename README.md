@@ -1,45 +1,25 @@
 # plugin-pod
 
-The pod-lifecycle CLI for OpenCharly — `charly start` / `stop` / `restart` /
-`config` / `shell` / `service` / `logs` / `remove` / `cp` / `volume` / `update`.
+The `pod` deployment kind for OpenCharly: the `kind:pod` key, served over the method table.
 
-The plugin is a command-class plugin on the charly SDK. It is the CLI sibling of
-`candy/plugin-deploy-pod` (which keeps `deploy:pod` out-of-process, untouched) —
-mirroring the `candy/plugin-vm` / `candy/plugin-deploy-vm` split. Each command
-word is independent (no shared parent).
+A pod is a deployment of the image form, run by the configured container engine. The plugin is
+one `pb.CharlyServer` on the charly SDK; it answers the rows of the `kind` role one at a time.
+Today it answers `describe` and `resolve`; a row it does not serve is one core never calls.
 
 ## What it provides
 
-| Capability | Surface |
+| Capability | Rows served |
 |---|---|
-| `command:start` / `stop` / `restart` | pod lifecycle |
-| `command:config` / `shell` / `service` / `logs` | pod access and inspection |
-| `command:remove` / `cp` / `volume` / `update` | pod maintenance |
+| `kind:pod` | `resolve` |
 
-`charly restart` is pure `sdk/kit` + `sdk/deploykit` logic
-(`deploykit.RestartPodService`) with zero host coupling. The registry-bound
-commands (`start`/`stop`/…) forward their authored flags, as `sdk/spec` wire
-requests, to a per-command host-build seam — the host reconstructs the original
-core orchestration struct and runs its `Run()` logic verbatim, because the
-provider registry is a core mechanism a plugin cannot import or hold. Compiled-in,
-it dispatches in-proc via `Invoke(OpRun)` and inherits real stdio/TTY.
-
-## How to use it
-
-```bash
-charly start my-app
-charly restart my-app -i second
-charly shell my-app
-charly cp my-app ./config.toml :/etc/app/config.toml
-charly volume list my-app
-```
+The lifecycle commands (`charly start`, `stop`, `restart`, `shell`, `cp`, `logs`, `service`,
+`volume`, `config`, `update`, `remove`) are core commands for every deployment kind; they reach a
+pod through the kind's rows.
 
 ## Layout
 
-- `candy/plugin-pod/` — the plugin module: `plugin.go`, `command.go`,
-  `pod_cmd.go`, `enc_cmd.go`, `host_seams.go`, `remove_orchestration.go`,
-  `remove_tunnel.go`, `service_resolve.go`, `schema/pod.cue`, and
-  `cmd/serve/main.go`.
+- `candy/plugin-pod/` — the plugin module: `plugin.go` (the server), `schema/pod.cue`, and
+  `cmd/serve/main.go` (the out-of-process shim).
 - `charly.yml` — the root project manifest (`discover: candy` + `discover: box`)
   plus the `check-pod` disposable R10 bed.
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.

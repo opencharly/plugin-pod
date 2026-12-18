@@ -1,23 +1,10 @@
-// Package pod is the charly plugin housing the `charly start`/`stop`/`restart`/`config`/`shell`/
-// `service`/`logs`/`remove`/`cp`/`volume` pod-lifecycle CLI (the DEPLOY-wave CLI-struct port). It is
-// a dual-placement COMMAND plugin (F8): the SAME NewProvider()/NewMeta()/CliMain compile INTO
-// charly in-process when listed in compiled_plugins (the canonical placement), or cmd/serve serves
-// them OUT-OF-PROCESS when they are not.
+// Package pod is charly's `pod` deployment kind, served over the method table: the `kind:pod` key
+// and the rows of the `kind` role it answers. It compiles INTO charly (NewServer via
+// plugins_generated.go) or is served OUT-OF-PROCESS by the cmd/serve shim.
 //
-// It is the CLI sibling of candy/plugin-deploy-pod, NOT the same candy — mirroring the
-// candy/plugin-vm (command:vm, compiled-in) / candy/plugin-deploy-vm (deploy:vm, out-of-process)
-// split: the pod deploy SUBSTRATE (deploy:pod) stays out-of-process in candy/plugin-deploy-pod,
-// untouched by this candy's placement.
-//
-// Each command word is INDEPENDENT (no shared parent — unlike `charly deploy …`'s single grouped
-// word): some (restart) are pure sdk/kit + sdk/deploykit logic with NO host coupling; others
-// (start/stop/logs/shell/…) need the provider REGISTRY (ResolveTarget, the plugin loader) — a
-// kernel M-mechanism a plugin cannot hold — and reach it over HostBuild seams that reconstruct the
-// original core orchestration struct and run its Run() logic VERBATIM (mirroring
-// candy/plugin-fleet's deploy-add/deploy-del host seams). See host_seams.go for the exact split.
-//
-// COMPILED-IN, it dispatches IN-PROC via Invoke(OpRun), so the handlers run in charly's OWN process
-// and inherit charly's real stdio/TTY natively (`charly shell` stays interactive).
+// A pod is a deployment of the image form, run by the configured container engine (DESIGN §17.1).
+// The rows served so far are `describe` and `resolve`; every other row of the role is left out of
+// `describe`, so core never calls it (D-ROLE-1) and a call that arrives anyway refuses loudly.
 package pod
 
 import (
@@ -25,78 +12,65 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"os"
 
 	"github.com/opencharly/sdk"
+	"github.com/opencharly/sdk/storekit"
 	pb "github.com/opencharly/spec/proto"
+	"github.com/opencharly/spec/spec"
 )
 
 //go:embed schema/*.cue
 var schemaFS embed.FS
 
-// podCommandWords is the set of independent top-level command words this plugin serves. Grows
-// as each command's port lands (config/shell/service/logs/remove/cp/volume still pending) — a
-// word is added here ONLY in the same change that deletes its old plugin_command_*.go shim
-// (never both registered at once, which panics the startup bijection-style duplicate-provider
-// guard).
-var podCommandWords = []string{"start", "stop", "restart", "logs", "remove", "shell", "service", "volume", "cp", "config", "update"}
-
-// NewProvider returns the pod command provider for in-proc registration (compiled-in) or
-// out-of-proc serving.
-func NewProvider() pb.ProviderServer { return &provider{} }
-
-// NewMeta advertises command:start/stop/restart/logs/remove/shell/service/volume/cp/config/update via
-// sdk.NewMeta → BuildCapabilities so the COMPILED-IN path registers each as a command provider (the
-// host builds its dynamic Kong grammar + dispatches Invoke(OpRun)). A command's args are
-// pass-through CLI tokens, not a structured plugin_input, so the capabilities carry no InputDef —
-// but there is NO schema-less plugin: this plugin ships its OWN self-contained CUE schema
-// (schema/pod.cue, embedded via schemaFS) documenting its command surface, served over Describe.
-func NewMeta() pb.PluginMetaServer {
-	caps := make([]sdk.ProvidedCapability, 0, len(podCommandWords))
-	for _, w := range podCommandWords {
-		caps = append(caps, sdk.ProvidedCapability{Class: "command", Word: w})
-	}
-	return sdk.NewMeta(caps, schemaFS)
+// NewMeta returns the describe half of this plugin's CharlyServer: its one kind capability and its
+// self-contained CUE schema, via sdk.NewMeta → BuildCapabilities. The capability names no input
+// definition: a deployment node's body is the one core derives from the kind's row (DESIGN §17.1),
+// so the plugin holds no second copy of it (D-SCH-2).
+func NewMeta() *sdk.Meta {
+	return sdk.NewMeta([]sdk.ProvidedCapability{{Class: "kind", Word: "pod"}}, schemaFS)
 }
 
-// CliMain is the OUT-OF-PROCESS command entry — unreachable in the canonical compiled-in placement.
-// The registry-bound handlers (start/stop/logs/shell/service/config/remove/cp/volume) reach the
-// host reverse channel, which is unavailable out-of-process, so this errors (like
-// candy/plugin-fleet's / candy/plugin-authoring's CliMain).
-func CliMain(_ []string) int {
-	fmt.Println("charly: pod lifecycle commands require compiled-in placement (the host reverse channel is unavailable out-of-process)")
-	return 1
-}
+// server serves the rows of the `kind` role this plugin provides. sdk.Meta answers `describe` and
+// embeds pb.UnimplementedCharlyServer, so every row this plugin does not serve refuses loudly
+// instead of panicking.
+type server struct{ *sdk.Meta }
 
-type provider struct{ pb.UnimplementedProviderServer }
+// NewServer is the plugin's CharlyServer: the one constructor a per-plugin cmd/serve passes to
+// transport.Main, and the one a shared charly-lib registry names for this plugin.
+func NewServer() pb.CharlyServer { return server{NewMeta()} }
 
-// Invoke serves the pod commands' Invoke(OpRun): recover the reverse-channel executor, decode the
-// pass-through args, dispatch by the reserved command word. In-proc dispatch runs in charly's own
-// process (native stdio/TTY).
-func (provider) Invoke(ctx context.Context, req *pb.InvokeRequest) (*pb.InvokeReply, error) {
-	if req.GetOp() != sdk.OpRun {
-		return nil, fmt.Errorf("pod: unsupported op %q (only %q)", req.GetOp(), sdk.OpRun)
-	}
-	exec, err := sdk.ExecutorForInvoke(ctx, req.GetExecutorBrokerId())
-	if err != nil {
-		return nil, fmt.Errorf("pod command: reach host reverse channel: %w", err)
-	}
-	setCommandContext(ctx, exec)
-	word := req.GetReserved()
-	var in struct {
-		Args        []string        `json:"args"`
-		HostEnvJSON json.RawMessage `json:"host_env_json"`
-	}
-	if len(req.GetParamsJson()) > 0 {
-		if uerr := json.Unmarshal(req.GetParamsJson(), &in); uerr != nil {
-			return nil, fmt.Errorf("pod %s: decode args: %w", word, uerr)
+// Resolve answers the `resolve` row: the host sends one node — its identity, its body under the
+// kind's schema with its defaults applied, and its linked references — and the reply is
+// `{value, digest}` (#ResolveOutput): the node's resolved value, which for a pod is its body
+// unchanged, and the sha256 content address of the value exactly as it travels.
+func (server) Resolve(_ context.Context, in *pb.ResolveInput) (*pb.ResolveOutput, error) {
+	var node spec.NodeInput
+	if len(in.GetResolve()) > 0 {
+		if err := json.Unmarshal(in.GetResolve(), &node); err != nil {
+			return nil, fmt.Errorf("pod kind: decode node: %w", err)
 		}
 	}
-	// Stash the host-side spec.HostEnv threaded as DATA on the OpRun dispatch (core computes it —
-	// os.Executable() is only correct in-core, R10 bed-found bug #5). The config setup/remove leaves
-	// read it to populate PodConfigSetupRequest.HostEnvJSON when dispatching deploy:pod peer-to-peer.
-	cmdHostEnvJSON = in.HostEnvJSON
-	if rerr := dispatchPodCommand(word, in.Args); rerr != nil {
-		return nil, rerr
+	// The digest is of the bytes the value occupies inside the reply: encoding/json sorts a map's
+	// keys, so the value's own marshal and its bytes inside the reply are the same.
+	value, err := json.Marshal(node.Body)
+	if err != nil {
+		return nil, fmt.Errorf("pod kind: marshal resolved value: %w", err)
 	}
-	return &pb.InvokeReply{}, nil
+	digest, err := storekit.DigestOf(value)
+	if err != nil {
+		return nil, fmt.Errorf("pod kind: digest resolved value: %w", err)
+	}
+	out, err := json.Marshal(spec.ResolveOutput{Value: node.Body, Digest: spec.Digest(digest)})
+	if err != nil {
+		return nil, fmt.Errorf("pod kind: marshal reply: %w", err)
+	}
+	return &pb.ResolveOutput{Resolve: out}, nil
+}
+
+// CLIMain is this plugin's command mode: a kind serves rows over the method-table service and has
+// no command of its own, so it refuses loudly rather than reporting success for work it never did.
+func CLIMain(args []string) int {
+	fmt.Fprintf(os.Stderr, "plugin-pod: no command mode (asked with %v); a kind serves the method-table rows\n", args)
+	return 2
 }
