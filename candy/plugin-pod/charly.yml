@@ -1,39 +1,25 @@
 plugin-pod:
     candy:
         description: |-
-            The `charly start`/`stop`/`restart`/`config`/`shell`/`service`/`logs`/`remove`/`cp`/
-            `volume` pod-lifecycle CLI — a COMMAND-class charly plugin (github.com/opencharly/sdk),
-            the CLI sibling of candy/plugin-deploy-pod (which keeps deploy:pod out-of-process,
-            untouched — mirroring the candy/plugin-vm / candy/plugin-deploy-vm split). Each command
-            word is INDEPENDENT (no shared parent). `charly restart` is pure sdk/kit + sdk/deploykit
-            logic (deploykit.RestartPodService) with zero host coupling. The registry-bound commands
-            (start/stop/…) forward their authored flags, as sdk/spec wire requests, to a per-command
-            HostBuild seam — the host reconstructs the original core orchestration struct and runs
-            its Run() logic VERBATIM (mirroring candy/plugin-fleet's deploy-add/deploy-del seams),
-            because the provider REGISTRY (ResolveTarget, the plugin loader) is a core Mechanism a
-            plugin cannot import or hold. COMPILED-IN, it dispatches IN-PROC via Invoke(OpRun), so the
-            handlers run in charly's own process and inherit real stdio/TTY natively. Placement of
-            THIS candy is independent of candy/plugin-deploy-pod's placement.
+            The `pod` deployment kind: the `kind:pod` key, served over the method table by one
+            `pb.CharlyServer` (github.com/opencharly/sdk, github.com/opencharly/spec/proto). A pod is a
+            deployment of the image form, run by the configured container engine. The rows served are
+            `describe` and `resolve`; the other rows of the `kind` role (`realize`, `transition`,
+            `status`, `log`, `venue`, `capture`, `restore`, `grant`, `admit`, `activate`) are added one
+            at a time, each as its own change, and a row the plugin leaves out of `describe` is one core
+            never calls (D-ROLE-1). The lifecycle commands (`start`, `stop`, `restart`, `shell`, `cp`,
+            `logs`, `service`, `volume`, `config`, `update`, `remove`) are core's, one command per
+            operation for every deployment kind (D-CLI-1), and reach this kind through its rows.
         plugin:
             providers:
-                - command:start
-                - command:stop
-                - command:restart
-                - command:logs
-                - command:remove
-                - command:shell
-                - command:service
-                - command:volume
-                - command:cp
-                - command:config
-                - command:update
+                - kind:pod
             source: github.com/opencharly/plugin-pod/candy/plugin-pod
         plan:
-            - check: the pod command plugin ships a buildable Go module (go.mod + the provider main) the host can build + serve out-of-process or compile in; the full `charly start/stop/restart/…` end-to-end is exercised by the live R10 + the Go tests
-              id: pod-command-module-present
+            - check: the pod kind plugin ships a buildable Go module (go.mod + the server and its serve shim) the host can build and serve out-of-process or compile in; the kind's rows are exercised by the Go tests
+              id: pod-kind-module-present
               context:
                 - build
-              command: "test -f go.mod && test -f plugin.go && test -f command.go && test -f pod_cmd.go"
+              command: "test -f go.mod && test -f plugin.go && test -f cmd/serve/main.go"
 
 restart-skill:
     skill:
@@ -68,10 +54,9 @@ cp-skill:
 # the marketplace generator (`candy/plugin-marketplace/skillfile.go`), and
 # copying a body back into the node is how a skill drifts from its own file.
 #
-# `owner:` names THIS candy, because this candy IS the `command:<verb>` provider
-# these skills document: the `charly <verb>` command surface is plugin-pod's, not
-# core's. `family: core` is the marketplace family the skills were authored
-# under, kept so every existing `/charly-core:<name>` address still resolves.
+# `owner:` names THIS candy, the repository of the pod word: the skills document the
+# `charly <verb>` commands as they act on a pod. `family: core` is the marketplace family the
+# skills were authored under, kept so every existing `/charly-core:<name>` address still resolves.
 # This candy composes no image — it is listed in the charly providers registry,
 # never in a box's `candy:` chain — so these nodes add no entry to any
 # `ai.opencharly.skill` OCI label; the bodies reach consumers through the
