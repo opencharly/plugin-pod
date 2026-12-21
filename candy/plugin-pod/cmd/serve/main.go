@@ -1,13 +1,10 @@
-// Command serve is the OUT-OF-PROCESS entrypoint for the pod command plugin: dual-mode
-// sdk.Main (serve OR CLI). charly fork/execs this binary in CLI mode for command:pod
-// dispatch when the plugin is NOT compiled-in (→ CliMain); the serve half backs the
-// out-of-process provider placement. The SAME NewProvider()/NewMeta() compile INTO
-// charly in-process when listed in compiled_plugins — placement is invisible (F8).
+// Command serve is the OUT-OF-PROCESS entrypoint for the pod kind plugin: a thin shim serving the
+// importable server over the method-table transport (the SAME server compiles INTO charly).
 package main
 
 import (
 	pod "github.com/opencharly/plugin-pod/candy/plugin-pod"
-	"github.com/opencharly/sdk"
+	"github.com/opencharly/spec/transport"
 )
 
-func main() { sdk.Main(pod.NewProvider(), pod.NewMeta(), pod.CliMain) }
+func main() { transport.Main(pod.NewServer(), pod.CLIMain) }
