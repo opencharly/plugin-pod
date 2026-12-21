@@ -11,11 +11,11 @@ check-service-status:
             - fedora
         build: [rpm]
         candy:
-            - '@github.com/opencharly/layer-supervisord:v2026.271.1817'
+            - '@github.com/opencharly/layer-supervisord:v2026.338.0850'
             # The PROVEN pair the check-pod bed already runs: the base marker layer and the stack
             # layer that declares the long-running `check-sleep` service.
-            - '@github.com/opencharly/layer-check-base-layer:v2026.271.2234'
-            - '@github.com/opencharly/layer-check-stack-layer:v2026.271.2308'
+            - '@github.com/opencharly/layer-check-base-layer:v2026.338.1020'
+            - '@github.com/opencharly/layer-check-stack-layer:v2026.348.0433'
             - check-init-layer
         plan:
             - check: the one-shot service's body is installed and executable at build
