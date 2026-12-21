@@ -3,8 +3,8 @@
 The `pod` deployment kind for OpenCharly: the `kind:pod` key, served over the method table.
 
 A pod is a deployment of the image form, run by the configured container engine. The plugin is
-one `pb.CharlyServer` on the charly SDK; it answers the rows of the `kind` role one at a time.
-Today it answers `describe` and `resolve`; a row it does not serve is one core never calls.
+one `pb.CharlyServer` on the charly SDK. It answers `describe` and, of the `kind` role, `resolve`;
+a row it does not list in `describe` is one core never calls.
 
 ## What it provides
 
@@ -13,8 +13,8 @@ Today it answers `describe` and `resolve`; a row it does not serve is one core n
 | `kind:pod` | `resolve` |
 
 The lifecycle commands (`charly start`, `stop`, `restart`, `shell`, `cp`, `logs`, `service`,
-`volume`, `config`, `update`, `remove`) are core commands for every deployment kind; they reach a
-pod through the kind's rows.
+`volume`, `config`, `update`, `remove`) are core commands for every deployment kind, not this
+plugin's.
 
 ## Layout
 
@@ -33,9 +33,7 @@ pod through the kind's rows.
 ## R10 witness
 
 
-`charly check run check-pod` — the canonical fast pod-runtime bed, proving
-`kind:box` build, `kind:candy` composition order, `kind:pod` runtime, and
-deploy-target rendering in one run.
+`charly check run check-pod` — the pod-runtime bed the root `charly.yml` declares.
 
 ## Related
 
