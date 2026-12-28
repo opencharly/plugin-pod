@@ -1,16 +1,2 @@
-# Generated build artifacts (recreated by `charly box generate` / `charly box build`)
-.build/
-# Generated context-ignore files (podman reads .containerignore, docker .dockerignore)
-.containerignore
-.dockerignore
-# Eval run scratch
+# Generated run state: `charly check run <bed>` writes .check/<bed>/<calver>/.
 .check/
-# VM / disk-image build outputs
-output/
-# Editor scratch
-*.swp
-*~
-
-# Migration rollback backups (charly migrate writes <file>.bak.<unix-ts>)
-*.bak
-*.bak.*
