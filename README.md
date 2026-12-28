@@ -1,67 +1,75 @@
 # plugin-pod
 
-The pod-lifecycle CLI for OpenCharly — `charly start` / `stop` / `restart` /
-`config` / `shell` / `service` / `logs` / `remove` / `cp` / `volume` / `update`.
-
-The plugin is a command-class plugin on the charly SDK. It is the CLI sibling of
-`candy/plugin-deploy-pod` (which keeps `deploy:pod` out-of-process, untouched) —
-mirroring the `candy/plugin-vm` / `candy/plugin-deploy-vm` split. Each command
-word is independent (no shared parent).
+The kind `pod`: a container that runs a box, with its own storage and its published endpoints.
 
 ## What it provides
 
-| Capability | Surface |
-|---|---|
-| `command:start` / `stop` / `restart` | pod lifecycle |
-| `command:config` / `shell` / `service` / `logs` | pod access and inspection |
-| `command:remove` / `cp` / `volume` / `update` | pod maintenance |
+- `kind:pod` — one node for one container. The node makes the container; it never describes one that another tool has
+  made.
 
-`charly restart` is pure `sdk/kit` + `sdk/deploykit` logic
-(`deploykit.RestartPodService`) with zero host coupling. The registry-bound
-commands (`start`/`stop`/…) forward their authored flags, as `sdk/spec` wire
-requests, to a per-command host-build seam — the host reconstructs the original
-core orchestration struct and runs its `Run()` logic verbatim, because the
-provider registry is a core mechanism a plugin cannot import or hold. Compiled-in,
-it dispatches in-proc via `Invoke(OpRun)` and inherits real stdio/TTY.
+A box is the recipe of an image, and a source is an image that somebody else has made. `description` and `from` are
+required. A virtual machine, the kind `vm`, has the same fields:
 
-## How to use it
+| Field | What it says | Without it |
+|---|---|---|
+| `from` | the box or the source that runs. Or another pod or virtual machine, to get a second one like it | an error |
+| `publish` | which endpoints of the box this host can reach, and at which port: `publish: {http: {port: 8080}}`. Without `port`, charly chooses one and keeps it | this host reaches none |
+| `mount` | where the data of a directory is kept. `mount: {orders: {name: shop-data}}` keeps `orders` in the volume node `shop-data`, which is written in the same `charly.yml` | each directory that the box declares gets a volume that only this pod has |
+| `placement` | where a cluster runs the pod, for a pod that is written inside a `kubernetes` node | the cluster decides |
+| `config` | settings that only the program running the pod understands | none |
 
-```bash
-charly start my-app
-charly restart my-app -i second
-charly shell my-app
-charly cp my-app ./config.toml :/etc/app/config.toml
-charly volume list my-app
+**The pod does not name the program that runs it.** That is chosen for the whole machine, in its own document (`driver:`),
+and is `podman` unless that document says otherwise.
+
+**A second pod like the first** has its own data. Only a volume that the first one mounts with `name:` is used by both.
+
+**Other nodes can be written inside a pod:** `pod`, `vm`, `local`, `kubernetes` and `agent`, which run in it, and `volume`.
+`charly deploy del` removes all of them with the pod, and the data in those volumes too. A volume at the top of
+`charly.yml` stays.
+
+## Use it
+
+This `charly.yml` is complete:
+
+```yaml
+repo: example/demo                  # the GitHub owner and name of your repository
+
+shop:
+  pod:
+    description: The shop.
+    from: shop-box
+
+shop-copy: {pod: {from: shop}}      # a second one, with orders of its own
+
+shop-box:                           # the box both run
+  description: A box that says hello.
+  from: debian-image
+  mount: {orders: {path: /orders}}  # kept when a pod is stopped or deployed again
+  file: {/hello: {content: "hello"}}
+  entrypoint: [sh, -c, 'cat /hello; trap "exit 0" TERM; sleep infinity & wait']
+
+# What the box starts from, and the operating system it holds.
+debian-image: {source: {description: The Debian base image., oci: 'docker.io/library/debian:13-slim', os: debian}}
+debian:
+  os:
+    description: Debian 13.
+    family: debian
+    inherit: [linux]
+    package_manager: apt
+    init: {container: supervisord, system: systemd}
+supervisord: {init: {description: Runs services in a container., format: supervisord}}
+systemd: {init: {description: Runs services on a booted system., format: systemd}}
 ```
 
-## Layout
+Run `charly box validate` in the directory of that `charly.yml`. It ends with exit code 0, or names the file, the line
+and the mistake.
 
-- `candy/plugin-pod/` — the plugin module: `plugin.go`, `command.go`,
-  `pod_cmd.go`, `enc_cmd.go`, `host_seams.go`, `remove_orchestration.go`,
-  `remove_tunnel.go`, `service_resolve.go`, `schema/pod.cue`, and
-  `cmd/serve/main.go`.
-- `charly.yml` — the root project manifest (`discover: candy` + `discover: box`)
-  plus the `check-pod` disposable R10 bed.
-- `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
-- `.agents/skills/<name>/SKILL.md` — the prose for the candy's eleven `skill:`
-  entities, one directory per skill.
-- The candy embeds eleven skill entities — `restart-skill:`, `volume-skill:`,
-  and `cp-skill:` (family `pod-verbs`), plus the eight `core` verb skills for
-  `start`, `stop`, `config`, `update`, `logs`, `remove`, `service`, `shell` —
-  the projected sources for `/charly-pod-verbs:*` and `/charly-core:*`.
+Full reference: https://opencharly.ai/reference/plugin/github-com-opencharly-plugin-pod/plugin-pod/
 
-## R10 witness
+## OpenCharly
 
+**The hive coding tool for you and your agents.**
 
-`charly check run check-pod` — the canonical fast pod-runtime bed, proving
-`kind:box` build, `kind:candy` composition order, `kind:pod` runtime, and
-deploy-target rendering in one run.
-
-## Related
-
-- Owning skills: `/charly-pod-verbs:restart`, `/charly-pod-verbs:volume`,
-  `/charly-pod-verbs:cp`, and the eight `/charly-core:*` verb skills
-  (`charly-config`, `charly-update`, `logs`, `remove`, `service`, `shell`,
-  `start`, `stop`) — all projected from this candy's own `skill:` entities.
-- `/charly-internals:plugin` — the plugin/provider model.
-- [`opencharly/charly`](https://github.com/opencharly/charly) — the charly CLI.
+- Documentation: https://opencharly.ai
+- Development happens in the [opencharly/opencharly](https://github.com/opencharly/opencharly) umbrella: its README is the development setup, its `AGENTS.md` is the rulebook.
+- Issues: file them in this repository, through the org issue form.
