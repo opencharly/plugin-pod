@@ -3,8 +3,8 @@ module github.com/opencharly/plugin-pod
 go 1.27.5
 
 require (
-	github.com/opencharly/sdk v0.2026362.1655
-	github.com/opencharly/spec v0.2026362.1625
+	github.com/opencharly/sdk v0.2026363.2046
+	github.com/opencharly/spec v0.2026363.2116
 )
 
 require (
