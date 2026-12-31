@@ -2,9 +2,9 @@ package schema
 
 import "github.com/opencharly/spec/schema"
 
-// #PodKind — a pod is always created where it is written, and holds and stands beside other deployments
-// (D-NEST-2). Its fields are the ones a virtual machine has too (D-DEP-1), and inside another deployment it
-// needs what a container engine needs there (D-NEST-7).
+// #PodKind — the row of the kind `pod`: a pod is written where it is created, with the fields of a
+// virtual machine (D-POD-1), and holds and stands beside other nodes. Inside another node it needs what a
+// container engine needs there (D-POD-1).
 #PodKind: {
 	create: {schema.#MachineFields...}
 	top: ["create"]
