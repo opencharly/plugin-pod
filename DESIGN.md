@@ -26,7 +26,7 @@ it.** Detection only answers whether the host can grant one.
 **D-POD-5 A pod carries no raw runtime setting** — no capability list, security option or device path. A
 grant that no host capability type expresses is a new type by its plugin. The one exception is `config:`,
 the value a bound driver's plugin understands: that plugin defines its fields, and the value never names a
-driver, never repeats a grant or a size, and holds none of those raw settings. Core validates `config:`
+driver and never repeats a grant or a size. Core validates `config:`
 before anything is realized, not at authoring time, because the document
 names no driver; a bound driver whose plugin defines no such schema is an error naming it. What differs
 from system to system is a value (D-VALUE-9); what the nearest value answers counts (D-VALUE-3).
@@ -54,9 +54,8 @@ name them; no user name may be `default`. `publish:` covers the endpoints the co
 `mount:` the mount points the content declares; `publish:` has no schema default because it opens a port,
 while `mount:` has `{default: {}}`, so every declared mount point is mounted unless its entry is `null`.
 
-**D-POD-9 A pod stands inside a box for the umbrella's secret rules: D-SECRET-2 and D-SECRET-3 apply to
-it as to any node.** A program of a pod that takes a secret only as an argument or a variable therefore
-gets it from a shell in the pod, which is inside a box; a pod's `config:` carries no mark of a secret.
+**D-POD-9 A pod is inside a box for the umbrella's secret rules, D-SECRET-2 and D-SECRET-3; a pod's
+`config:` carries no mark of a secret.**
 
 **D-POD-10 `restore` returns a pod to a capture it took, in place and under its lock:** its filesystem and,
 when the capture holds them, its processes. It is the one way back to a known state; the kind and a driver
