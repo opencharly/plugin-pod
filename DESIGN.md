@@ -54,11 +54,9 @@ name them; no user name may be `default`. `publish:` covers the endpoints the co
 `mount:` the mount points the content declares; `publish:` has no schema default because it opens a port,
 while `mount:` has `{default: {}}`, so every declared mount point is mounted unless its entry is `null`.
 
-**D-POD-9 A secret reaches a pod's programs as D-SECRET-2 and D-SECRET-3 give it.** It arrives through
-`stdin` or from a file; a program that takes it only as an argument or a variable gets it from a shell in
-the place where it runs, only inside a box, as a pod is (D-SECRET-2). A mark in a command line is an error
-of the plugin, found when the program would start; an engine gives a secret as a file and not as a
-variable, which it would show to everybody (D-SECRET-3).
+**D-POD-9 A pod stands inside a box for the umbrella's secret rules: D-SECRET-2 and D-SECRET-3 apply to
+it as to any node.** A program of a pod that takes a secret only as an argument or a variable therefore
+gets it from a shell in the pod, which is inside a box; a pod's `config:` carries no mark of a secret.
 
 **D-POD-10 `restore` returns a pod to a capture it took, in place and under its lock:** its filesystem and,
 when the capture holds them, its processes. It is the one way back to a known state; the kind and a driver
