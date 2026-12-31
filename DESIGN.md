@@ -35,8 +35,7 @@ from system to system is a value (D-VALUE-9); what the nearest value answers cou
 The port is a number or `auto`; the address is `127.0.0.1` unless written. No two endpoints of one stack
 have the same address, and the error names both. Endpoints that share a guest port and transport share one
 publication: published to the same host port they are that one, and to two different host ports they are an
-error naming both. The `mount:` map names a declared mount point, or a name with its own `path`, to a
-volume (D-VALUE-7).
+error naming both.
 
 **D-POD-7 A published entry without a port derives one from the pod's identity**, within `port_range`,
 stable across realizations and recorded in the state; `auto` leases any free port of the range at each
@@ -55,9 +54,11 @@ name them; no user name may be `default`. `publish:` covers the endpoints the co
 `mount:` the mount points the content declares; `publish:` has no schema default because it opens a port,
 while `mount:` has `{default: {}}`, so every declared mount point is mounted unless its entry is `null`.
 
-**D-POD-9 A pod's bound secrets reach its software and steps as environment variables:** the name in upper
-case with each `-` written `_` (`openai-key` is `OPENAI_KEY`); no two capabilities of one node name the
-same variable. Software that wants a file writes one from the variable when it starts.
+**D-POD-9 A secret reaches a pod's programs through their input, never as an environment variable.** Core
+puts the secret in place of its mark where an action with the mark is compared or where a program starts
+whose `stdin` has it (D-SECRET-2); an engine gives a secret as a file and not as a variable, which it would
+show to everybody (D-SECRET-3). A mark in a command line is an error of the plugin, found when the program
+would start; a pod's `config:` never carries a secret.
 
 **D-POD-10 `restore` returns a pod to a capture it took, in place and under its lock:** its filesystem and,
 when the capture holds them, its processes. It is the one way back to a known state; the kind and a driver
