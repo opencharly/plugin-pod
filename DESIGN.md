@@ -26,8 +26,8 @@ it.** Detection only answers whether the host can grant one.
 **D-POD-5 A pod carries no raw runtime setting** — no capability list, security option or device path. A
 grant that no host capability type expresses is a new type by its plugin. The one exception is `config:`,
 the value a bound driver's plugin understands: that plugin defines its fields, and the value never names a
-driver, never repeats a grant or a size, and never carries a capability list, a security option or a device
-path. Core validates `config:` before anything is realized, not at authoring time, because the document
+driver, never repeats a grant or a size, and holds none of those raw settings. Core validates `config:`
+before anything is realized, not at authoring time, because the document
 names no driver; a bound driver whose plugin defines no such schema is an error naming it. What differs
 from system to system is a value (D-VALUE-9); what the nearest value answers counts (D-VALUE-3).
 
@@ -46,19 +46,21 @@ machine's document sets one.
 volume the entry's `name` references is the volume node so named, looked up in the call; a name without a
 dot that names no node yet is the top-level volume written for it; otherwise the volume is an implicit
 inner node configured by `type` and `host`. An entry with a `name` carries no `type` and no `host`. A
-declared mount point the map does not name is mounted on an implicit inner node; the schema's default of
-`mount:` is `{default: {}}`. An entry whose key names no declared mount point states its `path`. A mount
+declared mount point the map does not name is mounted on an implicit inner node. An entry whose key names
+no declared mount point states its `path`. A mount
 without a `name` and a volume node in the same node never share a name, and the error names the node and
 the mount. In a map, the key `default` is that map's entry default, fields for every entry that does not
 name them; no user name may be `default`. `publish:` covers the endpoints the composed stack provides and
 `mount:` the mount points the content declares; `publish:` has no schema default because it opens a port,
 while `mount:` has `{default: {}}`, so every declared mount point is mounted unless its entry is `null`.
 
-**D-POD-9 A secret reaches a pod's programs through their input, never as an environment variable.** Core
+**D-POD-9 A pod's secret reaches its programs through their input, or from a shell in the pod.** Core
 puts the secret in place of its mark where an action with the mark is compared or where a program starts
-whose `stdin` has it (D-SECRET-2); an engine gives a secret as a file and not as a variable, which it would
-show to everybody (D-SECRET-3). A mark in a command line is an error of the plugin, found when the program
-would start; a pod's `config:` never carries a secret.
+whose `stdin` has it (D-SECRET-2); a program gets a secret through `stdin` or from a file, and one that
+takes it only as an argument or a variable gets it from a shell in the place where it runs, which is only
+done inside a box, as a pod is; a mark in a command line is an error of the plugin, found when the program
+would start. An engine gives a secret as a file and not as a variable, which it would show to everybody
+(D-SECRET-3).
 
 **D-POD-10 `restore` returns a pod to a capture it took, in place and under its lock:** its filesystem and,
 when the capture holds them, its processes. It is the one way back to a known state; the kind and a driver
